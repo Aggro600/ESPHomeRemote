@@ -1,5 +1,19 @@
 # What's new · Was ist neu
 
+## 2026.11.29.1 (2026-11-29)
+
+**Quick menu on the clock:** a bit larger, fixed in the centre of the display and no longer shifts when the dock devices expand.
+**Workshop tidied up:** streamers, explanations, hardware test and keyboard shortcuts are collapsible.
+**Charge limit** (experimental) hidden for now.
+
+<details><summary>Deutsch</summary>
+
+**Schnellmenü an der Uhr:** etwas größer, steht fest in der Mitte des Displays und verschiebt sich nicht mehr, wenn die Geräte am Dock aufklappen.
+**Werkstatt aufgeräumt:** Streamer, Erklärtexte, Hardware-Test und Tastenkürzel lassen sich einklappen.
+**Ladelimit** (experimentell) vorerst ausgeblendet.
+
+</details>
+
 ## 2026.11.28.1 (2026-11-28)
 
 - **Entities with an area or name in front of their ID** are now found everywhere (battery analysis, configurator charts and dock diagnostics, warnings, dock light automation, charge limit, Wi-Fi window, voice pipeline). Values were missing there before when HA had assigned e.g. `sensor.living_room_dock_…` instead of `sensor.dock_…`.

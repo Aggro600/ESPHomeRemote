@@ -858,7 +858,9 @@ class EsphomeremoteKonfigurator extends HTMLElement {
     const leisteDa = !!root.querySelector(".sbw .savebar");   // Speicherleiste nur beim Erscheinen einblenden (2026-11-01)
     // Aufgeklappte Bereiche (<details>) bleiben beim Neuzeichnen offen/zu (2026-10-27: "Home Assistant ueber
     // Bluetooth (Proxys)" klappte bei jedem Haken wieder zu) - Schluessel = Text der Ueberschrift
-    const klapp = new Map([...root.querySelectorAll("details")].map((d) => [d.querySelector("summary")?.textContent.trim() || "", d.open]));
+    // data-klapp = fester Schluessel, wenn sich die Ueberschrift aendern kann (z. B. Streamer-Name, 2026-11-29)
+    const klappK = (d) => d.dataset.klapp || d.querySelector("summary")?.textContent.trim() || "";
+    const klapp = new Map([...root.querySelectorAll("details")].map((d) => [klappK(d), d.open]));
     const css = `<style>${CSS}${MENU_CSS}${DOCK_CSS}${FW_CSS}${EINST_CSS}${LICHT_CSS}${GESTEN_CSS}${SYNC_CSS}${PRUEF_CSS}${IRC_CSS}${THEME_CSS}${SHELL_CSS}</style>`;
     if (!s.loaded) {
       root.innerHTML = `${css}<div class="laden">${s.msg ? `<div class="msg err">${esc(s.msg.text)}</div>`
@@ -887,7 +889,7 @@ class EsphomeremoteKonfigurator extends HTMLElement {
     this._logsSetzen(logs);
     root.querySelectorAll("details").forEach((d) => {
       if (d.classList.contains("mgrp")) { d.ontoggle = () => { (this.s.mgrp ||= {})[d.dataset.grp] = d.open; }; return; }   // eigener Zustand
-      const k = d.querySelector("summary")?.textContent.trim() || "";
+      const k = klappK(d);
       if (k && klapp.has(k)) d.open = klapp.get(k);
     });
     const side = root.querySelector(".side");
@@ -6276,10 +6278,10 @@ const FirmwareTab = {
         <button class="btn small" data-a="fw_reload" title="Neu laden"><ha-icon icon="mdi:refresh"></ha-icon></button>
         <button class="btn small" data-a="fw_allevormerken" title="Alle veralteten Remotes vormerken: jetzt bauen, aufspielen beim nächsten Benutzen" ${updates.some((x) => x.art === "remote" && !x.vorgemerkt) ? "" : "disabled"}><ha-icon icon="mdi:calendar-clock"></ha-icon>Alle vormerken</button>
         <button class="btn primary" data-a="fw_alle" ${updates.length && !beschaeftigt ? "" : "disabled"}><ha-icon icon="mdi:update"></ha-icon>Alle aktualisieren${updates.length ? ` (${updates.length})` : ""}</button></div>
-      <p class="hint">${fw.lokal ? `Eine Quelle für alle: Remotes entstehen aus <code>esphome/templates/remote.yaml</code> und <code>remote-halink.yaml</code> (vor jedem Bauen neu erzeugt), Docks aus <code>esphome/templates/dock-base.yaml</code> (Kern + Platine, Nachbauten nur <code>dock-core.yaml</code>).`
+      <details class="werkinfo"><summary><ha-icon icon="mdi:information-outline"></ha-icon>So funktionieren Updates</summary><p class="hint">${fw.lokal ? `Eine Quelle für alle: Remotes entstehen aus <code>esphome/templates/remote.yaml</code> und <code>remote-halink.yaml</code> (vor jedem Bauen neu erzeugt), Docks aus <code>esphome/templates/dock-base.yaml</code> (Kern + Platine, Nachbauten nur <code>dock-core.yaml</code>).`
           : `Remotes und Docks holen ihre Firmware beim Bauen von GitHub (Zweig <code>stabil</code> = letzter Release) – im ESPHome-Ordner liegt je Gerät nur eine kleine Datei mit Name und Passwörtern aus <code>secrets.yaml</code>.`}
         „Update bereit“ = die Datei ergibt eine andere Firmware als die auf dem Gerät. Ist das WLAN einer Remote aus (Dock-Betrieb), schaltet HA es vorher über das Dock ein.
-        ${usbGeht() ? "" : `<br><b>USB im Browser</b> geht nur in Chrome/Edge am PC und über ${this._hass.config?.external_url ? `<a href="${esc(this._hass.config.external_url)}/remote" target="_blank" rel="noopener">https</a>` : "https"}.`}</p>
+        ${usbGeht() ? "" : `<br><b>USB im Browser</b> geht nur in Chrome/Edge am PC und über ${this._hass.config?.external_url ? `<a href="${esc(this._hass.config.external_url)}/remote" target="_blank" rel="noopener">https</a>` : "https"}.`}</p></details>
       ${fw.fehler ? `<div class="msg err">${esc(fw.fehler)}</div>` : ""}
       ${alt.length ? `<div class="neuversion"><ha-icon icon="mdi:gift-outline"></ha-icon><span><b>Neue Version ${esc(fw.version)}</b> – ${alt.length} Gerät${alt.length === 1 ? "" : "e"} haben noch eine ältere Firmware: ${alt.map((g) => `${esc(g.friendly || g.name)} (${esc(g.fw || "ohne Versionsangabe")})`).join(", ")}.
         „Alle aktualisieren“ baut und spielt sie auf – schlafende Remotes kurz anfassen.</span></div>` : fw.version ? `<small class="note">Version ${esc(fw.version)} – alle Geräte aktuell.</small>` : ""}
@@ -6348,10 +6350,10 @@ const FirmwareTab = {
          <li>Sie verbindet sich mit dem WLAN – dann „In Home Assistant einbinden“.</li>
          <li>Der Test startet von selbst. Hier erscheinen danach alle Bauteile mit Ergebnis und was du jeweils tun musst.</li>
          <li>Am Ende die Remote-Firmware wieder aufspielen (Fernbedienungen › Firmware, oder „Neue Fernbedienung“).</li></ol>`)).join("");
-    return `<div class="dkopf"><h3>Hardware-Test</h3></div>
+    return `<details class="werkgr" data-klapp="werk-hwtest"><summary><h3><ha-icon icon="mdi:clipboard-check-outline"></ha-icon>Hardware-Test</h3><small>${tests.length} Platine${tests.length === 1 ? "" : "n"}</small></summary>
       <p class="hint">Prüft eine Remote-Platine Bauteil für Bauteil: Chips am I2C-Bus, Speicher, Akku und Laden, Mikrofon (je Pad), Speicherkarte,
         Display, Beleuchtung, Touch, Bewegungssensor, alle 24 Tasten, Infrarot senden und empfangen, WLAN. Was nur du sehen kannst, bestätigst du hier mit OK oder Fehler.</p>
-      ${karten}`;
+      ${karten}</details>`;
   },
   _hwTestHtml(g) {
     const st = this._hass.states, T = g.test, kn = T.knoepfe || {};
@@ -7230,9 +7232,14 @@ const EinstTab = {
     const mps = Object.keys(st).filter((x) => x.startsWith("media_player.")).sort((a, b) => name(a).localeCompare(name(b), "de"));
     const karten = d.streamer.map((x, si) => {
       const zul = d.zuletzt?.[x.id];
-      return `<div class="karte">
-      <h3><ha-icon icon="mdi:cast-variant"></ha-icon><input data-st="name" data-si="${si}" value="${esc(x.name)}" maxlength="32" style="flex:1">
-        <button class="icon sm" data-a="st_del" data-si="${si}" title="Löschen"><ha-icon icon="mdi:delete-outline"></ha-icon></button></h3>
+      // Einklappbar (2026-11-29, Nutzer: Werkstatt "ziemlich unaufgeraeumt"): zu = nur Name, Geraet, Stand
+      const typN = { google: "Google TV Streamer", magenta: "MagentaTV Stick", android: "Android TV", tablet: "Tablet / Handy" }[x.typ || "google"] || "";
+      return `<details class="karte strmk" data-klapp="strm-${esc(x.id || String(si))}" ${zul ? "" : "open"}><summary>
+        <ha-icon icon="mdi:${x.typ === "tablet" ? "tablet-android" : "cast-variant"}"></ha-icon><b>${esc(x.name || "Streamer")}</b>
+        <small>${esc(typN)}${x.nur_kamera ? " · nur Kamera" : ""}${d.app?.[x.id] ? ` · ${esc(d.app[x.id])}` : ""}</small>
+        <i class="pkt ${zul ? "an" : ""}" title="${zul ? "meldet sich" : "noch nichts empfangen"}"></i></summary>
+      <div class="ez"><span>Name</span><span class="inl"><input data-st="name" data-si="${si}" value="${esc(x.name)}" maxlength="32">
+        <button class="icon sm" data-a="st_del" data-si="${si}" title="Löschen"><ha-icon icon="mdi:delete-outline"></ha-icon></button></span></div>
       <small>${zul ? `Zuletzt gemeldet: ${new Date(zul).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" })}${d.app?.[x.id] ? ` · ${esc(d.app[x.id])}` : ""}` : "Noch nichts empfangen – Streamer-App installieren und Adresse eintragen."}</small>
       <div class="ez"><span>Gerät<small class="vtext">Die Streamer-App ist für alle dieselbe – das Gerät bestimmt nur die Anleitung</small></span>
         <select data-st="typ" data-si="${si}">${[["google", "Google TV Streamer"], ["magenta", "MagentaTV Stick (Gen 2, Typ A)"], ["android", "Anderes Android-TV-Gerät"], ["tablet", "Android-Tablet / Handy"]]
@@ -7254,10 +7261,10 @@ const EinstTab = {
           <input data-st="audio_wert" data-si="${si}" value="${esc(x.audio_wert || "")}" placeholder="Wert für „an“ (on)" style="width:8em"></span></div>
       </details>
       ${this._stmHtml(x)}
-    </div>`;
+    </details>`;
     }).join("");
     return `<h3 style="margin-top:24px"><ha-icon icon="mdi:cast-variant"></ha-icon>Streamer</h3>
-      <p class="hint">Android-TV-Streamer mit der App „ESPHomeRemote Streamer“ melden, was läuft (jede App mit Medien-Sitzung, Titel, Cover, Position) und ob die Bildschirmtastatur offen ist. Pro Streamer gibt es Sensoren (z. B. <code>…_tastatur</code> als Popup-Auslöser) und Knöpfe „App beenden“ / „neu starten“.</p>
+      <details class="werkinfo"><summary><ha-icon icon="mdi:information-outline"></ha-icon>Was machen Streamer?</summary><p class="hint">Android-TV-Streamer mit der App „ESPHomeRemote Streamer“ melden, was läuft (jede App mit Medien-Sitzung, Titel, Cover, Position) und ob die Bildschirmtastatur offen ist. Pro Streamer gibt es Sensoren (z. B. <code>…_tastatur</code> als Popup-Auslöser) und Knöpfe „App beenden“ / „neu starten“.</p></details>
       <div class="egrid">${karten}</div>
       ${d.streamer.length < 8 ? `<p><button class="btn" data-a="st_add"><ha-icon icon="mdi:plus"></ha-icon>Streamer anlegen</button></p>` : ""}`;
   },
@@ -7366,8 +7373,9 @@ const EinstTab = {
       <label class="lbl">Im Dock laden bis <select data-ll="${esc(s.dev)}">${[[0, "Aus (immer voll laden)"], [80, "80 % – schont den Akku am meisten"], [85, "85 %"], [90, "90 %"]].map(([v, l]) => `<option value="${v}" ${v === llWert ? "selected" : ""}>${l}</option>`).join("")}</select></label>
       <small class="note">${llDocks.length ? `Ein Dock mit schaltbaren Ladekontakten ist da (${llDocks.map((x) => esc(x.replace(/^switch\./, "").replace(/_ladekontakte$/, ""))).join(", ")}). Ab dem Limit schaltet Home Assistant die Kontakte des Docks aus, unter ${llWert ? llWert - 5 : "Limit − 5"} % oder nach 2 Stunden wieder an.${llAus ? ` <b>Gerade pausiert an ${esc(llAus[0])}.</b>` : ""}` : "Kein Dock mit schaltbaren Ladekontakten gefunden (switch.<dock>_ladekontakte) – ohne die Nachrüstung am Dock (GPIO2, siehe docs/development/dock-charging-contacts.md) kann das Laden nicht unterbrochen werden."}</small>
     </div>`;
+    // Ladelimit-Karte ausgeblendet (2026-11-29, Nutzer) - Code bleibt fuer spaeter, wieder einblenden: ${ladelimit} zurueck
     return `<div class="einst verkn akku">
-      ${ladelimit}
+      ${"" /* ladelimit */}
       <div class="akhero">
         <div class="akring">${ring(L.akku ?? 0, akkuFarbe(L.akku), 9)}<div><b>${L.akku != null ? Math.round(L.akku) : "–"}<small>%</small></b>${L.laden ? '<ha-icon icon="mdi:lightning-bolt"></ha-icon>' : ""}</div></div>
         <div class="akinfo"><h2>${esc(devName(s.dev))}</h2>
@@ -9194,9 +9202,9 @@ const OberflaecheTab = {
       </div></section>
       ${this._fwSicher() && this.s.fw.entwickler != null ? `<section class="fw eingebettet"><div class="dkopf"><h3>Entwicklung</h3></div>${this._fwEntwicklerHtml()}</section>` : ""}
       ${tests ? `<section class="fw eingebettet">${tests}</section>` : ""}
-      <section><h2 class="abschn">Tastenkürzel</h2><div class="kuerzel">
+      <section><details class="werkgr" data-klapp="werk-kuerzel"><summary><h2 class="abschn">Tastenkürzel</h2></summary><div class="kuerzel">
         ${[["Strg K", "Suchen: Tasten, Einstellungen, Menüseiten, Aktionen"], ["Strg S", "Speichern"], ["Strg Z", "Rückgängig"], ["Strg C / Strg V", "Taste kopieren / einfügen"], ["Esc", "Dialog, Suche oder Taste schließen"], ["/", "Suche öffnen"]]
-          .map(([k, t]) => `<div><span>${k.split(" / ").map((x) => x.split(" ").map((y) => `<kbd>${y}</kbd>`).join(" ")).join(" / ")}</span><small>${t}</small></div>`).join("")}</div></section>
+          .map(([k, t]) => `<div><span>${k.split(" / ").map((x) => x.split(" ").map((y) => `<kbd>${y}</kbd>`).join(" ")).join(" / ")}</span><small>${t}</small></div>`).join("")}</div></details></section>
       ${s.meta[d]?.entfernbar ? `<section><h2 class="abschn">Gefahrenzone</h2><div class="kgrid">${this._kachel("entfernen", "", "mdi:delete-outline", `${devName(d)} entfernen`, "Belegung, YAML, feste IP und ESPHome-Eintrag in HA löschen.", "rot")}</div></section>` : ""}
     </div>`;
   },

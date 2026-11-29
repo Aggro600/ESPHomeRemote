@@ -61,7 +61,7 @@ esphome:
   friendly_name: ${friendly_name}
   project:   # Version: setzt tools/release.py, der Konfigurator vergleicht sie mit der Integration (Update-Hinweis)
     name: aggro600.esphomeremote
-    version: "2026.11.28.1"
+    version: "2026.11.29.1"
   # Bringt esp_pm.h fuer die Prozessor-Drosselung mit.
   includes:
     - <esp_flash.h>
@@ -4126,11 +4126,11 @@ script:
             lv_obj_set_style_border_width(s, 0, LV_STATE_FOCUSED);
             lv_obj_set_style_outline_width(s, 0, LV_STATE_FOCUSED);
             lv_obj_set_style_bg_color(s, lv_color_hex(0x3A424E), LV_STATE_FOCUSED);
-            // 180 breit und mittig: Einstellungsseiten 216 breit (18 Rand je Seite), Schnellmenue 208 (14)
+            // mittig: Einstellungsseiten 216 breit (180 + 18 Rand je Seite), Schnellmenue 220 (190 + 15, seit 2026-11-29)
             const bool schnell = s == id(home_bri_sld) || s == id(home_kbd_sld);
-            lv_obj_set_size(s, 180, 26);
-            lv_obj_set_style_margin_left(s, schnell ? 14 : 18, LV_PART_MAIN);
-            lv_obj_set_style_margin_right(s, schnell ? 14 : 18, LV_PART_MAIN);
+            lv_obj_set_size(s, schnell ? 190 : 180, 26);
+            lv_obj_set_style_margin_left(s, schnell ? 15 : 18, LV_PART_MAIN);
+            lv_obj_set_style_margin_right(s, schnell ? 15 : 18, LV_PART_MAIN);
           }
 
   # Mikrofon-Versorgung = erlaubt UND Display wach. Die LED an MIC_VDD leuchtet
@@ -4324,16 +4324,6 @@ script:
             snprintf(b, sizeof(b), "%u:%02u", (unsigned) (wlan_zugriff::g_rest / 60), (unsigned) (wlan_zugriff::g_rest % 60));
             kachel(id(qs_wlan_btn), id(qs_wlan_lbl), 1, b);
           } else kachel(id(qs_wlan_btn), id(qs_wlan_lbl), 1, wlan_ok ? "an" : "endet");
-      - lambda: |-
-          // Oberkante festhalten (2026-11-27, Nutzer: Popup "streckt sich nach oben und unten", wenn die Geraete-
-          // liste aufklappt): beim Oeffnen mittig, danach waechst es nur nach unten (und rutscht nur hoch, wenn es
-          // sonst unten aus dem Bild ginge).
-          if (funkweg::g_qs_top < 0) return;
-          lv_obj_t *p = id(qs_panel);
-          lv_obj_update_layout(p);
-          const int32_t h = lv_obj_get_height(p), H = lv_obj_get_height(lv_obj_get_parent(p));
-          const int32_t y = std::max<int32_t>(4, std::min<int32_t>(funkweg::g_qs_top, H - 4 - h));
-          lv_obj_align(p, LV_ALIGN_TOP_MID, 0, y);
   - id: toggle_bri_overlay
     then:
       - if:
@@ -4354,16 +4344,9 @@ script:
                 snprintf(b, sizeof(b), "%d%%", id(disp_bri)); lv_label_set_text(id(qs_bri_pct), b);
                 snprintf(b, sizeof(b), "%d%%", id(kbd_bri));  lv_label_set_text(id(qs_kbd_pct), b);
             - script.execute: kbd_box_refresh
-            - lambda: |-
-                // beim Oeffnen mittig nach der eingeklappten Hoehe, dann Oberkante festhalten (qs_refresh)
-                funkweg::g_qs_top = -1;
+            # Feste Groesse, fest mittig (2026-11-29, Nutzer: "nicht mittig" und "verschiebt sich", wenn die
+            # Geraeteliste aufklappt) - Liste und Schalter teilen sich denselben festen Platz, nichts wird verschoben.
             - script.execute: qs_refresh
-            - lambda: |-
-                lv_obj_t *p = id(qs_panel);
-                lv_obj_update_layout(p);
-                const int32_t h = lv_obj_get_height(p), H = lv_obj_get_height(lv_obj_get_parent(p));
-                funkweg::g_qs_top = std::max<int32_t>(4, (H - h) / 2);
-                lv_obj_align(p, LV_ALIGN_TOP_MID, 0, funkweg::g_qs_top);
             - script.execute: hide_bri_overlay
   - id: toggle_kbd_overlay
     then: [{script.execute: toggle_bri_overlay}]
@@ -7953,10 +7936,12 @@ lvgl:
             # Popup als Karte (2026-11-20, Nutzer: "komplette Umrandung ... an allen 4 Seiten ... runde Ecken"): Rahmen
             # ringsum, oben die Kopfzeile wie auf allen Seiten (blaues X-Feld + Linie), clip_corner rundet das X-Feld
             # in der Ecke mit ab. Darunter qs_inhalt mit den Kacheln.
-            align: CENTER   # mittig (Nutzer 2026-11-20)
-            y: 0
-            width: 234
-            height: SIZE_CONTENT
+            # Mittig auf dem DISPLAY (2026-11-29): align richtet sich nach dem Inhaltsbereich der Startseite
+            # (oben 10, unten 12 px Rand) - y: 1 gleicht das aus. Feste Hoehe, damit nichts springt.
+            align: CENTER
+            y: 1
+            width: 238
+            height: 308
             bg_color: 0x111418
             bg_opa: COVER
             radius: 14
@@ -7996,7 +7981,7 @@ lvgl:
               - obj:
                   id: qs_inhalt
                   width: 100%
-                  height: SIZE_CONTENT
+                  flex_grow: 1
                   bg_opa: TRANSP
                   border_width: 0
                   radius: 0
@@ -8005,6 +7990,7 @@ lvgl:
                   pad_left: 7
                   pad_right: 7
                   scrollable: false
+                  # Innen 220 breit, 252 hoch: 66 Funkweg + 60 Schalter/Liste + 22+26 Display + 26+26 Tastenlicht + 5x5
                   layout: {type: FLEX, flex_flow: COLUMN, flex_align_cross: start, pad_row: 5}
                   widgets:
                   # Funkweg (2026-10-31, Nutzerwunsch "Dock und Bluetooth besser erklaert"): wie eine Taste zum Geraet der
@@ -8022,24 +8008,24 @@ lvgl:
                       scrollable: false
                       on_click: [{lambda: 'funkweg::g_liste = !funkweg::g_liste;'}, {script.execute: qs_refresh}, {script.execute: hide_bri_overlay}]
                       widgets:
-                        - label: {id: qs_w_i0, x: 8, y: 0, text: "\U000F0454", text_font: ico_funk, text_color: 0xF1F3F5}
-                        - obj: {id: qs_w_l1, x: 37, y: 11, width: 54, height: 3, radius: 2, bg_color: 0x3A424E, bg_opa: COVER, border_width: 0, pad_all: 0, scrollable: false, clickable: false}
-                        - label: {id: qs_w_i1, x: 96, y: 0, text: "\U000F10AB", text_font: ico_funk, text_color: 0xF1F3F5}
-                        - obj: {id: qs_w_l2, x: 125, y: 11, width: 54, height: 3, radius: 2, bg_color: 0x3A424E, bg_opa: COVER, border_width: 0, pad_all: 0, scrollable: false, clickable: false}
-                        - label: {id: qs_w_i2, x: 184, y: 0, text: "\U000F0502", text_font: ico_funk, text_color: 0xF1F3F5}
+                        - label: {id: qs_w_i0, x: 10, y: 0, text: "\U000F0454", text_font: ico_funk, text_color: 0xF1F3F5}
+                        - obj: {id: qs_w_l1, x: 39, y: 11, width: 54, height: 3, radius: 2, bg_color: 0x3A424E, bg_opa: COVER, border_width: 0, pad_all: 0, scrollable: false, clickable: false}
+                        - label: {id: qs_w_i1, x: 98, y: 0, text: "\U000F10AB", text_font: ico_funk, text_color: 0xF1F3F5}
+                        - obj: {id: qs_w_l2, x: 127, y: 11, width: 54, height: 3, radius: 2, bg_color: 0x3A424E, bg_opa: COVER, border_width: 0, pad_all: 0, scrollable: false, clickable: false}
+                        - label: {id: qs_w_i2, x: 186, y: 0, text: "\U000F0502", text_font: ico_funk, text_color: 0xF1F3F5}
                         # Verbindungsart je Strecke (2026-11-20, Nutzer: "ob Bluetooth, ESP-NOW ... auch zwischen Dock und TV")
-                        - label: {id: qs_w_t1, x: 31, y: 15, width: 66, height: 12, text: "", text_font: a9, text_color: 0x8B94A3, text_align: CENTER, long_mode: CLIP}
-                        - label: {id: qs_w_t2, x: 119, y: 15, width: 66, height: 12, text: "", text_font: a9, text_color: 0x8B94A3, text_align: CENTER, long_mode: CLIP}
-                        - label: {id: qs_w_n0, x: 2, y: 28, width: 66, height: 15, text: "Remote", text_font: a11, text_color: 0x8B94A3, long_mode: DOT}
-                        - label: {id: qs_w_n1, x: 68, y: 28, width: 80, height: 15, text: "-", text_font: a11, text_color: 0x8B94A3, text_align: CENTER, long_mode: DOT}
-                        - label: {id: qs_w_n2, x: 148, y: 28, width: 66, height: 15, text: "-", text_font: a11, text_color: 0x8B94A3, text_align: RIGHT, long_mode: DOT}
-                        - label: {id: qs_w_info, x: 0, y: 45, width: 216, height: 18, text: "-", text_font: a13, text_color: 0xF1F3F5, text_align: CENTER, long_mode: DOT}
+                        - label: {id: qs_w_t1, x: 33, y: 15, width: 66, height: 12, text: "", text_font: a9, text_color: 0x8B94A3, text_align: CENTER, long_mode: CLIP}
+                        - label: {id: qs_w_t2, x: 121, y: 15, width: 66, height: 12, text: "", text_font: a9, text_color: 0x8B94A3, text_align: CENTER, long_mode: CLIP}
+                        - label: {id: qs_w_n0, x: 4, y: 28, width: 66, height: 15, text: "Remote", text_font: a11, text_color: 0x8B94A3, long_mode: DOT}
+                        - label: {id: qs_w_n1, x: 70, y: 28, width: 80, height: 15, text: "-", text_font: a11, text_color: 0x8B94A3, text_align: CENTER, long_mode: DOT}
+                        - label: {id: qs_w_n2, x: 150, y: 28, width: 66, height: 15, text: "-", text_font: a11, text_color: 0x8B94A3, text_align: RIGHT, long_mode: DOT}
+                        - label: {id: qs_w_info, x: 0, y: 45, width: 220, height: 18, text: "-", text_font: a13, text_color: 0xF1F3F5, text_align: CENTER, long_mode: DOT}
                   # Geraete am Dock (aufgeklappt statt der Schalter)
                   - obj:
                       id: qs_w_liste
                       hidden: true
                       width: 100%
-                      height: SIZE_CONTENT
+                      height: 60   # = qs_kacheln, damit das Popup beim Aufklappen gleich gross bleibt
                       bg_opa: TRANSP
                       border_width: 0
                       pad_all: 0
@@ -8050,7 +8036,7 @@ lvgl:
                         - obj:
                             id: qs_wl_r0
                             width: 100%
-                            height: 14
+                            height: 15
                             bg_opa: TRANSP
                             border_width: 0
                             pad_all: 0
@@ -8058,12 +8044,12 @@ lvgl:
                             clickable: false
                             styles: [st_fx_sb]
                             widgets:
-                              - label: {id: qs_wl_n0, width: 130, height: 14, text: "-", text_font: a11, text_color: 0xF1F3F5, long_mode: DOT}
+                              - label: {id: qs_wl_n0, width: 140, height: 15, text: "-", text_font: a11, text_color: 0xF1F3F5, long_mode: DOT}
                               - label: {id: qs_wl_s0, text: "-", text_font: a11}
                         - obj:
                             id: qs_wl_r1
                             width: 100%
-                            height: 14
+                            height: 15
                             bg_opa: TRANSP
                             border_width: 0
                             pad_all: 0
@@ -8071,12 +8057,12 @@ lvgl:
                             clickable: false
                             styles: [st_fx_sb]
                             widgets:
-                              - label: {id: qs_wl_n1, width: 130, height: 14, text: "-", text_font: a11, text_color: 0xF1F3F5, long_mode: DOT}
+                              - label: {id: qs_wl_n1, width: 140, height: 15, text: "-", text_font: a11, text_color: 0xF1F3F5, long_mode: DOT}
                               - label: {id: qs_wl_s1, text: "-", text_font: a11}
                         - obj:
                             id: qs_wl_r2
                             width: 100%
-                            height: 14
+                            height: 15
                             bg_opa: TRANSP
                             border_width: 0
                             pad_all: 0
@@ -8084,12 +8070,12 @@ lvgl:
                             clickable: false
                             styles: [st_fx_sb]
                             widgets:
-                              - label: {id: qs_wl_n2, width: 130, height: 14, text: "-", text_font: a11, text_color: 0xF1F3F5, long_mode: DOT}
+                              - label: {id: qs_wl_n2, width: 140, height: 15, text: "-", text_font: a11, text_color: 0xF1F3F5, long_mode: DOT}
                               - label: {id: qs_wl_s2, text: "-", text_font: a11}
                         - obj:
                             id: qs_wl_r3
                             width: 100%
-                            height: 14
+                            height: 15
                             bg_opa: TRANSP
                             border_width: 0
                             pad_all: 0
@@ -8097,13 +8083,13 @@ lvgl:
                             clickable: false
                             styles: [st_fx_sb]
                             widgets:
-                              - label: {id: qs_wl_n3, width: 130, height: 14, text: "-", text_font: a11, text_color: 0xF1F3F5, long_mode: DOT}
+                              - label: {id: qs_wl_n3, width: 140, height: 15, text: "-", text_font: a11, text_color: 0xF1F3F5, long_mode: DOT}
                               - label: {id: qs_wl_s3, text: "-", text_font: a11}
                   # Drei Schalter, jeder mit einer Aufgabe: Dock-Betrieb, eigenes Bluetooth der Remote, WLAN jetzt
                   - obj:
                       id: qs_kacheln
                       width: 100%
-                      height: SIZE_CONTENT
+                      height: 60
                       bg_opa: TRANSP
                       border_width: 0
                       pad_all: 0
@@ -8113,7 +8099,7 @@ lvgl:
                         - button:
                             id: qs_dock_btn
                             width: 68
-                            height: 54
+                            height: 58
                             styles: [st_ctrlbtn]
                             pad_all: 4
                             on_click: [{script.execute: qs_dock_toggle}]
@@ -8123,7 +8109,7 @@ lvgl:
                         - button:
                             id: qs_bt_btn
                             width: 68
-                            height: 54
+                            height: 58
                             styles: [st_ctrlbtn]
                             pad_all: 4
                             on_click: [{script.execute: qs_bt_toggle}]
@@ -8133,7 +8119,7 @@ lvgl:
                         - button:
                             id: qs_wlan_btn
                             width: 68
-                            height: 54
+                            height: 58
                             styles: [st_ctrlbtn]
                             pad_all: 4
                             on_click: [{script.execute: qs_wlan_toggle}]
@@ -8155,7 +8141,7 @@ lvgl:
                         - label: {id: qs_bri_pct, text: "--", text_font: a13, text_color: 0xF1F3F5}
                   - slider:
                       id: home_bri_sld
-                      width: 180
+                      width: 190
                       height: 26
                       min_value: 5
                       max_value: 100
@@ -8190,7 +8176,7 @@ lvgl:
                             widgets: [{label: {id: home_kbd_lbl, align: CENTER, text: "AUS", text_font: a13, text_color: 0x8B94A3}}]
                   - slider:
                       id: home_kbd_sld
-                      width: 180
+                      width: 190
                       height: 26
                       min_value: 5
                       max_value: 100

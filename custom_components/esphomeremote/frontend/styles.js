@@ -653,6 +653,26 @@ ol.schritte { margin:6px 0 0 18px; padding:0; font-size:13px; color:var(--second
 .fwvorher { margin-top:6px; align-items:center; gap:8px; } .fwvorher > ha-icon { --mdc-icon-size:18px; color:var(--sec); flex:none; }
 .fw .msg.warn, .hw .msg.warn { margin:6px 0 0; background:rgba(217,119,6,.13); border:1px solid rgba(217,119,6,.4); font-size:13px; }
 .hw .zeile input { font-size:14px; padding:6px 8px; border-radius:8px; border:1px solid var(--div); background:var(--primary-background-color); color:var(--primary-text-color); }
+/* Einklappbare Bereiche der Werkstatt (2026-11-29) */
+details.strmk { align-self:start; }
+details.strmk > summary { list-style:none; cursor:pointer; display:flex; align-items:center; gap:8px; margin:0; color:var(--primary-text-color); font-size:14px; }
+details.strmk > summary::-webkit-details-marker, details.werkgr > summary::-webkit-details-marker, details.werkinfo > summary::-webkit-details-marker { display:none; }
+details.strmk > summary > ha-icon { color:var(--acc); --mdc-icon-size:20px; flex:none; }
+details.strmk > summary > b { font-size:15px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+details.strmk > summary > small { color:var(--sec); font-size:12px; flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+details.strmk > summary .pkt { width:8px; height:8px; border-radius:50%; background:var(--div); flex:none; }
+details.strmk > summary .pkt.an { background:#16a34a; }
+details.strmk > summary::after, details.werkgr > summary::after { content:"›"; font-size:20px; line-height:1; color:var(--sec); transition:transform .15s; }
+details.strmk[open] > summary::after, details.werkgr[open] > summary::after { transform:rotate(90deg); }
+details.strmk[open] > summary { padding-bottom:8px; margin-bottom:8px; border-bottom:1px solid var(--div); }
+details.strmk .inl { display:flex; align-items:center; gap:6px; }
+details.werkgr > summary { list-style:none; cursor:pointer; display:flex; align-items:center; gap:10px; margin:0; color:var(--primary-text-color); }
+details.werkgr > summary h2, details.werkgr > summary h3 { margin:14px 0 4px; display:flex; align-items:center; gap:8px; }
+details.werkgr > summary small { color:var(--sec); margin-left:auto; }
+details.werkinfo { margin:4px 0 6px; } details.werkinfo > summary { list-style:none; display:inline-flex; align-items:center; gap:6px; margin:0; }
+details.werkinfo > summary ha-icon { --mdc-icon-size:16px; }
+details.werkinfo > summary::after { content:"›"; transition:transform .15s; } details.werkinfo[open] > summary::after { transform:rotate(90deg); }
+
 `;
 
 export const EINST_CSS = `
