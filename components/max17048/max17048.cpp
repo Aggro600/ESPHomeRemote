@@ -22,8 +22,11 @@ bool MAX17048Component::read_word_(uint8_t reg, uint16_t &value) {
 void MAX17048Component::setup() {
   uint16_t version = 0;
   if (!this->read_word_(REG_VERSION, version)) {
-    ESP_LOGE(TAG, "Failed to communicate with MAX17048");
-    this->mark_failed();
+    // Nicht aufgeben (2026-11-30): antwortet der Chip beim Start einmal nicht (Bus gerade erst erholt, Platine
+    // auf dem Hardware-Test gesehen, obwohl der I2C-Scan ihn fand), blieb die Akku-Anzeige bis zum naechsten
+    // Neustart leer. update() versucht es jetzt alle paar Sekunden weiter.
+    ESP_LOGW(TAG, "MAX17048 antwortet beim Start nicht - versuche es beim naechsten Messen erneut");
+    this->status_set_warning();
     return;
   }
   ESP_LOGCONFIG(TAG, "MAX17048 detected, version register: 0x%04X", version);

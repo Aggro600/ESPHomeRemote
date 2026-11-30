@@ -1,5 +1,15 @@
 # What's new · Was ist neu
 
+## 2026.11.30.1 (2026-11-30)
+
+**Battery display:** if the battery gauge does not answer once at startup, the remote now retries on every measurement instead of leaving the battery display empty until the next restart. **Hardware test in the configurator:** shows the last pressed key (single, double, long) and has buttons to switch the board between test pattern and overview.
+
+<details><summary>Deutsch</summary>
+
+**Akku-Anzeige:** Antwortet der Akku-Messchip beim Start einmal nicht, versucht die Remote es jetzt bei jeder Messung erneut, statt die Akku-Anzeige bis zum nächsten Neustart leer zu lassen. **Hardware-Test im Konfigurator:** zeigt die zuletzt gedrückte Taste (einzeln, doppelt, lang) und hat Knöpfe, um auf der Platine zwischen Testbild und Übersicht zu wechseln.
+
+</details>
+
 ## 2026.11.29.1 (2026-11-29)
 
 **Quick menu on the clock:** a bit larger, fixed in the centre of the display and no longer shifts when the dock devices expand.

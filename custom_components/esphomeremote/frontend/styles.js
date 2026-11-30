@@ -1409,4 +1409,9 @@ export const IRC_CSS = `
 .irfilter { display:flex; gap:6px; flex-wrap:wrap; margin:0 0 8px; }
 .irfilter .chip.on { background:var(--acc); color:#fff; border-color:var(--acc); }
 @media (max-width: 600px) { .irc .code small { display:none; } }
+
+/* Hardware-Test: letzte Taste (2026-11-30) */
+.hwletzte { margin-top: 6px; font-size: 13px; display: flex; align-items: center; gap: 6px; color: var(--secondary-text-color); }
+.hwletzte ha-icon { --mdc-icon-size: 16px; }
+.hwletzte b { color: var(--primary-text-color); }
 `;

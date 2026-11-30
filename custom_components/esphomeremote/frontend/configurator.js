@@ -6374,13 +6374,15 @@ const FirmwareTab = {
       const w = wert(nach[n]);
       const extra = EXTRA[n] && !/^OK/.test(w) ? `<div class="hwknoepfe">${EXTRA[n]()}</div>` : "";
       return `<div class="hwzeile ${farbe(w)}"><span class="badge ${farbe(w)}">${esc(kurz(w))}</span><b>${esc(n)}</b>
-        <small>${esc(text(w))}</small>${extra}${n === "Tasten" ? this._hwTastenHtml(wert(nach["Tasten-Stand"] || {})) : ""}</div>`;
+        <small>${esc(text(w))}</small>${extra}${n === "Tasten" ? this._hwTastenHtml(wert(nach["Tasten-Stand"] || {})) : ""}
+        ${n === "Tasten" && nach["Letzte Taste"] ? `<div class="hwletzte"><ha-icon icon="mdi:gesture-tap-button"></ha-icon>Letzte Taste: <b>${esc(wert(nach["Letzte Taste"]))}</b></div>` : ""}</div>`;
     }).join("");
     const ges = nach["Gesamt"] ? wert(nach["Gesamt"]) : "";
     const diag = T.werte.filter((x) => x.diag && x.name !== "Tasten-Stand").map((x) => `<tr><td>${esc(x.name)}</td><td>${esc(wert(x))}</td></tr>`).join("");
     return `${ges ? `<div class="hwgesamt ${farbe(ges)}"><ha-icon icon="mdi:clipboard-check-outline"></ha-icon><b>${esc(text(ges))}</b></div>` : ""}
       <div class="hwliste">${zeilen}</div>
       ${diag ? `<details class="hwdiag"><summary>Messwerte im Detail (Mikrofon je Pad, Akku, WLAN …)</summary><table class="testerg">${diag}</table></details>` : ""}
+      ${kn["Übersicht zeigen"] ? `<div class="zeile"><small class="note">Display der Platine:</small>${knopf("Übersicht zeigen", "mdi:view-list", "ghost")}${knopf("Testbild zeigen", "mdi:television-ambient-light", "ghost")}</div>` : ""}
       <div class="zeile"><button class="btn small" data-a="fw_test" data-datei="${esc(g.datei)}" ${g.online ? "" : "disabled"}><ha-icon icon="mdi:restart"></ha-icon>Test von vorn</button>
         <small class="note">Startet die Platine neu (z. B. nach dem Nachlöten). Ergebnisse kommen nach rund 15 s.</small></div>`;
   },
