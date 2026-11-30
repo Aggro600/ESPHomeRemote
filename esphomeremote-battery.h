@@ -11,13 +11,13 @@
 #include <ctime>
 #include "esp_attr.h"
 
-// Akku ueber das Dock (2026-11-17): neuer Wert melden? Nach dem Start (gemeldet < 0) immer, sonst ab 5 %-Schritten,
-// bei wenig Akku (bis 20 %) ab 2 % - vorher ging jedes Prozent ans Dock.
+// Akku ueber das Dock: neuer Wert melden? Nach dem Start (gemeldet < 0) immer, sonst bei jedem vollen Prozent
+// (2026-11-30, Nutzer: HA zeigte 24 %, das Display 23 % - vorher ab 5 %-Schritten, bis 20 % ab 2 %). Kostet wenig:
+// der Akku faellt im Alltag um 1-2 % je Stunde, die Dock-Drossel (21 s) bleibt.
 inline bool akku_dock_schritt(int pct, int gemeldet) {
   if (pct < 0) return false;
   if (gemeldet < 0) return true;
-  const int schritt = (pct <= 20 || gemeldet <= 20) ? 2 : 5;
-  return std::abs(pct - gemeldet) >= schritt;
+  return pct != gemeldet;
 }
 
 namespace akkustat {   // nicht "akku": so heisst schon der MAX17048-Sensor

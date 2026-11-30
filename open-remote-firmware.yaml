@@ -61,7 +61,7 @@ esphome:
   friendly_name: ${friendly_name}
   project:   # Version: setzt tools/release.py, der Konfigurator vergleicht sie mit der Integration (Update-Hinweis)
     name: aggro600.esphomeremote
-    version: "2026.11.30.1"
+    version: "2026.11.30.2"
   # Bringt esp_pm.h fuer die Prozessor-Drosselung mit.
   includes:
     - <esp_flash.h>
@@ -2971,7 +2971,7 @@ script:
           d["f"] = std::to_string(flashzaehler::summe());   // Flash-Schreibzugriffe seit Strom an (2026-11-13)
           // Nur bei Aenderung, sonst hoechstens alle 30 min (2026-11-17, vorher 10); vor dem Tiefschlaf immer (2026-10-25,
           // vorher jede Minute - Funk und Dock-Last). Spannung zaehlt nicht als Aenderung (schwankt staendig).
-          // Akku (2026-11-17): zaehlt erst ab einem Schritt (akku_dock_schritt: 5 %, bis 20 % 2 %) - vorher jedes Prozent;
+          // Akku: zaehlt bei jedem vollen Prozent (akku_dock_schritt, seit 2026-11-30 wieder; 17.-30.11. erst ab 5 %);
           // nach dem Start (Tiefschlaf, Neustart) einmal, sobald gemessen (akku_level on_value).
           static std::string zuletzt;
           static uint32_t zuletzt_ms = 0;
@@ -7199,7 +7199,7 @@ sensor:
               char b[8];
               snprintf(b, sizeof(b), "%d%%", akku_anzeige_pct(x, id(akku_voll)));
               return std::string(b);
-        - lambda: 'id(akku_pct) = (int) x;'
+        - lambda: 'id(akku_pct) = (int) lroundf(x);'   # gerundet wie Anzeige und HA (2026-11-30)
         # Ohne eigene HA-Verbindung (2026-11-17): Akku ueber das Dock - nach dem Start sofort, danach nur ab einem Schritt
         - lambda: |-
             if (!api::global_api_server->is_connected() && akku_dock_schritt((int) lroundf(x), id(akku_dock_pct)))

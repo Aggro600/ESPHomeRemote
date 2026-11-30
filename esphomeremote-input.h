@@ -141,7 +141,8 @@ inline lv_obj_t *&lade_karte() { static lv_obj_t *k = nullptr; return k; }
 // geladen ist (voll = Ladeende erkannt, s. apply_charge_icon), sonst hoechstens 99 %.
 inline int akku_anzeige_pct(float p, bool voll) {
   if (std::isnan(p)) return -1;
-  int v = (int) p;
+  // gerundet wie die Meldung an HA (2026-11-30, vorher abgeschnitten: Display 23 %, HA 24 %)
+  int v = (int) lroundf(p);
   if (voll) return 100;
   return v > 99 ? 99 : (v < 0 ? 0 : v);
 }

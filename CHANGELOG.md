@@ -1,5 +1,15 @@
 # What's new · Was ist neu
 
+## 2026.11.30.2 (2026-11-30)
+
+Battery: remote and Home Assistant now show the same percentage (rounded instead of truncated); the dock reports every whole percent
+
+<details><summary>Deutsch</summary>
+
+Akkuanzeige: Remote und Home Assistant zeigen dieselbe Prozentzahl (gerundet statt abgeschnitten), das Dock meldet jedes ganze Prozent
+
+</details>
+
 ## 2026.11.30.1 (2026-11-30)
 
 **Battery display:** if the battery gauge does not answer once at startup, the remote now retries on every measurement instead of leaving the battery display empty until the next restart. **Hardware test in the configurator:** shows the last pressed key (single, double, long) and has buttons to switch the board between test pattern and overview.
