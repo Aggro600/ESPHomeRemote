@@ -1,5 +1,23 @@
 # What's new · Was ist neu
 
+## 2026.12.4.1 (2026-12-04)
+
+Voice search: the remote now packs ADPCM audio in the order Google expects (high nibble first) - recognition is much better.
+Voice search started from apps (e.g. the SmartTube microphone) now also works through the dock: the dock reports 8 + 16 kHz, the remote sends 8 kHz via the dock.
+TV-initiated recordings start clean (encoder and buffer reset), DC-blocking filter for the microphone.
+The microphone key waits up to 2 s for the remote's own Bluetooth link (16 kHz direct instead of 8 kHz via the dock).
+New diagnostic button "Sprachaufnahmen ausgeben" and tools/sprachaufnahme.py to measure voice quality.
+
+<details><summary>Deutsch</summary>
+
+Sprachsuche: Die Remote packt die ADPCM-Audiodaten jetzt in der Reihenfolge, die Google erwartet (oberes Nibble zuerst) - die Erkennung ist dadurch deutlich besser.
+Sprachsuche aus Apps (z. B. SmartTube-Mikrofon) geht jetzt auch über das Dock: Das Dock meldet 8 + 16 kHz, die Remote sendet über das Dock mit 8 kHz.
+Vom Fernseher angeforderte Aufnahmen beginnen sauber (Encoder und Puffer werden zurückgesetzt), Gleichanteil-Filter fürs Mikrofon.
+Mikrofontaste wartet bis zu 2 s auf die eigene Bluetooth-Verbindung (16 kHz direkt statt 8 kHz über das Dock).
+Neuer Diagnose-Knopf "Sprachaufnahmen ausgeben" und tools/sprachaufnahme.py zum Messen der Sprachqualität.
+
+</details>
+
 ## 2026.11.30.2 (2026-11-30)
 
 Battery: remote and Home Assistant now show the same percentage (rounded instead of truncated); the dock reports every whole percent

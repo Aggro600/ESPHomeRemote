@@ -444,6 +444,7 @@ class Menue : public Component {
   bool licht_taste_(Item &it, int dx, int dy);         // Steuerkreuz im Licht-Widget (true = erledigt)
   bool licht_ok_(Item &it);                            // OK auf Palette/Szene im Licht-Widget
   void licht_fokus_zeigen_(Item &it, bool an);         // Rahmen um die Zeile unter dem Steuerkreuz
+  bool licht_innen_(const Item &it) const;             // Licht-Karte mit Zeilen: Kopfzeile statt Karte markieren
   std::string licht_ziele_(const Item &it, bool fuer_aufruf) const;
   static void licht_cb_(lv_event_t *e);
  public:

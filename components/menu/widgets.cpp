@@ -665,7 +665,7 @@ void Menue::widget_ausloesen_(Item &it, int richtung) {
     }
     if (it.lteil != 0 && it.lteil != 2 && licht_taste_(it, richtung, 0)) return;
     const int jetzt = it.wo[WR_L_HELL] != nullptr ? (int) lv_slider_get_value(it.wo[WR_L_HELL]) : licht_hell_jetzt_(it);
-    const int v = std::max(1, std::min(100, jetzt + richtung * 10));
+    const int v = std::max(0, std::min(100, jetzt + richtung * 10));   // 0 = aus
     if (it.wo[WR_L_HELL] != nullptr) lv_slider_set_value(it.wo[WR_L_HELL], v, LV_ANIM_ON);
     licht_senden_(it, "brightness", std::to_string(v));
     licht_zustand_(it);
@@ -876,7 +876,7 @@ void Menue::licht_bauen_(Item &it) {
     y += 28;
     return sl;
   };
-  if (teil("hell") && platz(24)) it.wo[WR_L_HELL] = regler(LC_HELL, 1, 100, "brightness-6", false);
+  if (teil("hell") && platz(24)) it.wo[WR_L_HELL] = regler(LC_HELL, 0, 100, "brightness-6", false);   // 0 = aus (2026-12-01)
   if (teil("temp") && platz(24)) it.wo[WR_L_TEMP] = regler(LC_TEMP, 2000, 6500, "thermometer", true);
   if (teil("farbe") && platz(24)) it.wo[WR_L_FARBE] = regler(LC_FARBE, 0, 359, "palette", true);
   // Palette: Weisstoene und Farben zum Antippen
@@ -994,7 +994,7 @@ void Menue::licht_zustand_(Item &it) {
   };
   const bool unbekannt = caps == 0 && zeig == nullptr;   // noch keine Daten: alles bedienbar lassen
   // aus = ganz links (2026-11-01: nach dem Ausschalten blieb der Regler auf dem alten Wert stehen)
-  if (frei(it.wo[WR_L_HELL]) && (pct >= 0 || !an)) lv_slider_set_value(it.wo[WR_L_HELL], an ? pct : 1, LV_ANIM_ON);
+  if (frei(it.wo[WR_L_HELL]) && (pct >= 0 || !an)) lv_slider_set_value(it.wo[WR_L_HELL], an ? std::max(1, pct) : 0, LV_ANIM_ON);
   if (it.wo[WR_L_HELL]) lv_obj_set_style_bg_color(it.wo[WR_L_HELL], lv_color_hex(an ? farbe : 0x6B7280), LV_PART_INDICATOR);
   kann(it.wo[WR_L_HELL], unbekannt || (caps & 1));
   if (it.wo[WR_L_TEMP] != nullptr) {
@@ -1092,6 +1092,7 @@ void Menue::licht_fokus_zeigen_(Item &it, bool an) {
     lv_obj_set_style_outline_pad(o, 2, 0);
   };
   for (int w : {WR_L_HELL, WR_L_TEMP, WR_L_FARBE}) rand(it.wo[w], an && it.lteil == w - WR_L_HELL + 2);
+  // Knoepfe in Zeilen (2026-12-01): Rahmen innen statt Umriss - die Zeile schnitt den Umriss ab
   for (int w : {WR_L_CHIPS, WR_L_PAL, WR_L_SZENEN}) {
     lv_obj_t *r = it.wo[w];
     if (r == nullptr) continue;
@@ -1099,10 +1100,28 @@ void Menue::licht_fokus_zeigen_(Item &it, bool an) {
     const int8_t zeile = w == WR_L_CHIPS ? 1 : w == WR_L_PAL ? 5 : 6;
     for (int i = 0; i < (int) lv_obj_get_child_count(r); i++) {
       lv_obj_t *c = lv_obj_get_child(r, i);
-      rand(c, an && it.lteil == zeile && i == sel);
-      if (an && it.lteil == zeile && i == sel) lv_obj_scroll_to_view(c, LV_ANIM_ON);
+      const bool m = an && it.lteil == zeile && i == sel;
+      lv_obj_set_style_outline_width(c, 0, 0);
+      lv_obj_set_style_border_width(c, m ? 2 : (w == WR_L_PAL ? 2 : 0), 0);
+      lv_obj_set_style_border_color(c, lv_color_hex(m ? 0xFFFFFF : 0x111111), 0);
+      if (m) lv_obj_scroll_to_view(c, LV_ANIM_ON);
     }
   }
+  // Grosse Karte (2026-12-01, Nutzer): statt der ganzen Karte nur die Kopfzeile markieren
+  if (licht_innen_(it) && it.wo[WR_L_NAME] != nullptr) {
+    lv_obj_t *kopf = lv_obj_get_parent(it.wo[WR_L_NAME]);
+    const bool m = an && it.lteil == 0;
+    lv_obj_set_style_border_width(kopf, m ? 2 : 0, 0);
+    lv_obj_set_style_border_color(kopf, lv_color_hex(hl_), 0);
+    lv_obj_set_style_radius(kopf, 8, 0);
+    lv_obj_set_style_pad_hor(kopf, m ? 4 : 0, 0);
+    rand(it.wo[WR_L_POWER], m);
+  }
+}
+
+// Licht-Karte mit Zeilen zum Ansteuern (ohne Unterseite): Markierung innen statt um die ganze Karte
+bool Menue::licht_innen_(const Item &it) const {
+  return it.typ == T_WIDGET && it.wart == W_LICHT && !*(it.j["ziel"] | "") && licht_zeilen(it).size() > 1;
 }
 
 // OK auf Palette oder Szene (Zeile unter dem Steuerkreuz); false = normales OK (Kopf/Regler)
@@ -1126,6 +1145,26 @@ bool Menue::licht_taste_(Item &it, int dx, int dy) {
   int p = 0;
   for (size_t i = 0; i < z.size(); i++) if (z[i] == it.lteil) p = (int) i;
   if (dy != 0) {
+    // Szenen ueber mehrere Zeilen (2026-12-01): erst innerhalb der Knoepfe hoch/runter, zum naechstgelegenen
+    if (it.lteil == 6 && it.wo[WR_L_SZENEN] != nullptr) {
+      lv_obj_t *r = it.wo[WR_L_SZENEN];
+      lv_obj_update_layout(r);
+      const int n = (int) lv_obj_get_child_count(r);
+      if (it.lsel >= 0 && it.lsel < n) {
+        lv_obj_t *a = lv_obj_get_child(r, it.lsel);
+        const int ay = lv_obj_get_y(a), ax = lv_obj_get_x(a) + lv_obj_get_width(a) / 2;
+        int best = -1, by = 0, bd = 0;
+        for (int i = 0; i < n; i++) {
+          lv_obj_t *c = lv_obj_get_child(r, i);
+          const int cy = lv_obj_get_y(c);
+          if (dy > 0 ? cy <= ay : cy >= ay) continue;
+          const int d = abs(lv_obj_get_x(c) + lv_obj_get_width(c) / 2 - ax);
+          const bool naeher = best < 0 || (dy > 0 ? cy < by : cy > by) || (cy == by && d < bd);
+          if (naeher) { best = i; by = cy; bd = d; }
+        }
+        if (best >= 0) { it.lsel = (int8_t) best; licht_fokus_zeigen_(it, true); return true; }
+      }
+    }
     const int np = p + (dy > 0 ? 1 : -1);
     if (np < 0 || np >= (int) z.size()) { it.lteil = 0; licht_fokus_zeigen_(it, false); return false; }   // raus aus dem Widget
     it.lteil = z[np];
@@ -1168,7 +1207,7 @@ bool Menue::licht_taste_(Item &it, int dx, int dy) {
     }
     default: {   // Kopf und Helligkeit: dimmen
       const int jetzt = it.wo[WR_L_HELL] != nullptr ? (int) lv_slider_get_value(it.wo[WR_L_HELL]) : licht_hell_jetzt_(it);
-      const int v = std::max(1, std::min(100, jetzt + r * 10));
+      const int v = std::max(0, std::min(100, jetzt + r * 10));   // 0 = aus
       if (it.wo[WR_L_HELL] != nullptr) lv_slider_set_value(it.wo[WR_L_HELL], v, LV_ANIM_ON);
       licht_senden_(it, "brightness", std::to_string(v));
       licht_zustand_(it);
@@ -1192,8 +1231,22 @@ int Menue::licht_hell_jetzt_(Item &it) {
 }
 
 void Menue::licht_senden_(Item &it, const char *aktion, const std::string &wert) {
-  const std::string ziele = licht_ziele_(it, true);
+  std::string ziele = licht_ziele_(it, true);
   if (ziele.empty() || tk_ == nullptr) return;
+  // Helligkeit fuer "Alle" (2026-12-01, Nutzer): nur die Lampen, die schon an sind - sind alle aus, alle
+  const bool hell = !strcmp(aktion, "brightness");
+  std::vector<int> nur_an;
+  if (hell && it.lwahl < 0) {
+    JsonArrayConst la0 = it.j["lichter"];
+    for (int i = 0; i < (int) la0.size(); i++) {
+      const EntZustand *z = ez_(la0[i]["e"] | "");
+      if (z != nullptr && z->state == "on") nur_an.push_back(i);
+    }
+    if (!nur_an.empty() && (int) nur_an.size() < (int) la0.size()) {
+      ziele.clear();
+      for (int i : nur_an) { if (!ziele.empty()) ziele += ","; ziele += la0[i]["e"] | ""; }
+    } else nur_an.clear();   // alle an oder alle aus: wie bisher (Gruppe)
+  }
   tk_->ha_aufruf("esphomeremote.light", {{"entity_id", ziele}, {"action", aktion}, {"value", wert}});
   // Gleich zeigen, was passieren wird (die Abfrage bestaetigt es kurz danach)
   JsonArrayConst la = it.j["lichter"];
@@ -1203,19 +1256,22 @@ void Menue::licht_senden_(Item &it, const char *aktion, const std::string &wert)
     const EntZustand *z = ez_(la[i]["e"] | "");
     irgendwas |= z != nullptr && z->state == "on";
   }
+  const int pz = atoi(wert.c_str());
   for (int i = 0; i < (int) la.size(); i++) {
     if (it.lwahl >= 0 && i != it.lwahl) continue;
+    if (!nur_an.empty() && std::find(nur_an.begin(), nur_an.end(), i) == nur_an.end()) continue;
     EntZustand &z = zustand_cache_[PStr(la[i]["e"] | "")];
     if (z.state == "unavailable") continue;
     if (!strcmp(aktion, "toggle")) z.state = irgendwas ? "off" : "on";
-    else if (!strcmp(aktion, "brightness")) { z.state = "on"; z.bri = atoi(wert.c_str()) * 255 / 100; }
+    else if (hell) { z.state = pz > 0 ? "on" : "off"; if (pz > 0) z.bri = pz * 255 / 100; }
     else z.state = "on";
   }
   const char *g = it.j["gruppe"] | "";
   if (*g && it.lwahl < 0) {
     EntZustand &z = zustand_cache_[PStr(g)];
     if (!strcmp(aktion, "toggle")) z.state = irgendwas ? "off" : "on";
-    else { z.state = "on"; if (!strcmp(aktion, "brightness")) z.bri = atoi(wert.c_str()) * 255 / 100; }
+    else if (hell && pz <= 0) z.state = nur_an.empty() ? "off" : z.state;
+    else { z.state = "on"; if (hell) z.bri = pz * 255 / 100; }
   }
   licht_zustand_(it);
   abf_ab_ = millis() + 800;

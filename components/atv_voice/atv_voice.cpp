@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <esp_heap_caps.h>
 
 namespace esphome {
 namespace atv_voice {
@@ -421,6 +422,27 @@ void AtvVoice::handle_mic_open_(const uint8_t *value, uint16_t len) {
     return;
   }
   ESP_LOGI(TAG, "Host opened the microphone — powering the mic, then streaming");
+  // 2026-12-04: Wie bei atvv_start_search frisch anfangen. Bisher liefen hier Encoder-Zustand, Filter und
+  // PCM-Puffer der vorigen Aufnahme weiter: der Streamer decodiert ab Null, unser Encoder nicht -> der Anfang
+  // jeder vom Fernseher angeforderten Aufnahme (SmartTube-Mikrofon, Such-Taste) war verzerrt, dazu alte Reste
+  // im Puffer. Auch die Pegel-Statistik zaehlte ueber alle Aufnahmen weiter.
+  if (xSemaphoreTake(this->pcm_lock_, pdMS_TO_TICKS(20)) == pdTRUE) {
+    this->pcm_head_ = this->pcm_tail_ = 0;
+    this->pcm_overrun_ = false;
+    this->aa_hist_[0] = this->aa_hist_[1] = this->aa_hist_[2] = 0;
+    this->decim_counter_ = 0;
+    this->hp_x1_ = this->hp_y1_ = 0.0f;
+    this->level_peak_ = 0;
+    this->level_sum_abs_ = 0;
+    this->level_count_ = 0;
+    this->clip_count_ = 0;
+    xSemaphoreGive(this->pcm_lock_);
+  }
+  this->encoder_.reset();
+  this->frame_counter_ = 0;
+  this->frames_since_sync_ = 0;
+  this->agc_gain_min_ = 999.0f;
+  this->agc_gain_max_ = 0.0f;
   if (len > 2)
     ESP_LOGD(TAG, "MIC_OPEN codec field 0x%02X%02X", value[1], value[2]);
   // Bei der Taste besorgt die YAML-Seite den Strom, bevor sie start_search
@@ -440,7 +462,9 @@ void AtvVoice::dock_start() {
     return;
   }
   this->dock_aktiv_ = true;
-  this->codec_ = ATVV_CODEC_ADPCM_16K;   // das Dock meldet dem Fernseher 16 kHz (dock_hid)
+  // 2026-12-04: ueber das Dock 8 kHz - der Weg Dock -> Streamer schafft nur ~3,5 KB/s, 16 kHz braucht 8 KB/s
+  // (Ringpuffer im Dock lief voll, bis 45 % verworfen). Das Dock meldet dem Streamer 8 + 16 kHz.
+  this->set_hd_mode(false);
   ESP_LOGI(TAG, "Sprache ueber das Dock");
   this->atvv_start_search();
 }
@@ -450,7 +474,7 @@ void AtvVoice::dock_host(uint8_t art, const uint8_t *d, uint16_t n) {
     if (this->state_ == ATVV_STREAMING || this->host_start_pending_) return;   // doppelt (Wiederholung vom Dock)
     if (!this->dock_weg_) return;
     this->dock_aktiv_ = true;
-    this->codec_ = ATVV_CODEC_ADPCM_16K;
+    this->set_hd_mode(false);   // s. dock_start
     ESP_LOGI(TAG, "Fernseher oeffnet das Mikrofon ueber das Dock");
     this->handle_mic_open_(d, n);
   } else if (art == 3) {
@@ -459,6 +483,7 @@ void AtvVoice::dock_host(uint8_t art, const uint8_t *d, uint16_t n) {
     this->stop_streaming_(false);   // AUDIO_STOP schickt das Dock selbst
     if (this->state_ == ATVV_IDLE && this->host_opened_) { this->host_opened_ = false; this->stream_end_pending_ = true; }
     this->dock_aktiv_ = false;
+    this->set_hd_mode(true);   // direkter Weg wieder 16 kHz
   }
 }
 
@@ -609,6 +634,7 @@ void AtvVoice::start_streaming_() {
   msg[3] = this->host_opened_ ? 0x00 : ++this->audio_seq_;
   ESP_LOGD(TAG, "AUDIO_START out: %s", hex_log(msg, sizeof(msg)).c_str());
   this->send_ctl_(msg, sizeof(msg));
+  this->aufn_start_();
   this->state_ = ATVV_STREAMING;
   this->state_since_ = millis();
   this->next_frame_due_us_ = micros();
@@ -617,6 +643,7 @@ void AtvVoice::start_streaming_() {
 void AtvVoice::stop_streaming_(bool notify_host, uint8_t reason) {
   if (this->state_ == ATVV_IDLE)
     return;
+  this->aufn_laeuft_ = false;
   // Eine vom Fernseher angeforderte Aufnahme wurde vielleicht abgebrochen,
   // bevor die Anlaufzeit um war - dann darf der Zeitgeber nicht nachtraeglich
   // doch noch losstreamen.
@@ -668,6 +695,7 @@ void AtvVoice::stop_streaming_(bool notify_host, uint8_t reason) {
     this->dock_eilig_ = true;
     this->dock_leeren_();
     this->dock_aktiv_ = false;
+    this->set_hd_mode(true);   // direkter Weg wieder 16 kHz
   }
 }
 
@@ -710,7 +738,10 @@ bool AtvVoice::send_ctl_(const uint8_t *data, uint16_t len) {
 bool AtvVoice::send_audio_frame_(const uint8_t *frame) {
   LockGuard tx(this->tx_lock_);
   if (this->dock_aktiv_) {
-    if (this->dock_puffer_.size() > 6000) return true;   // Funk kommt nicht nach: verwerfen statt stauen
+    if (this->dock_puffer_.size() > 6000) {   // Funk kommt nicht nach: verwerfen statt stauen
+      if (this->aufn_laeuft_) this->aufn_[this->aufn_akt_].drops++;
+      return true;
+    }
     this->dock_anhaengen_(1, frame, (uint16_t) ATVV_FRAME_PAYLOAD);
     return true;
   }
@@ -743,6 +774,7 @@ bool AtvVoice::send_audio_frame_(const uint8_t *frame) {
       vTaskDelay(pdMS_TO_TICKS(2));
     }
     if (err != ESP_OK) {
+      if (this->aufn_laeuft_) this->aufn_[this->aufn_akt_].drops++;
       ESP_LOGW(TAG, "Audio chunk dropped after retries: %s — rest of this query will not decode cleanly",
                esp_err_to_name(err));
       this->congested_ = true;
@@ -812,6 +844,15 @@ void AtvVoice::on_mic_data_(const std::vector<uint8_t> &data) {
         break;
       default:
         continue;
+    }
+
+    // 2026-12-04: Gleichanteil weg (Messung: rund -300 Versatz). Einpoliger Hochpass ~13 Hz bei 16 kHz -
+    // schont den Aussteuerungsbereich und den ADPCM-Encoder, Sprache bleibt unberuehrt.
+    {
+      const float y = (float) sample - this->hp_x1_ + 0.995f * this->hp_y1_;
+      this->hp_x1_ = (float) sample;
+      this->hp_y1_ = y;
+      sample = (int32_t) y;
     }
 
     // VERSUCH 5 Nachbesserung 2 (2026-08-20): erster Test mit Dezimierung
@@ -961,7 +1002,61 @@ void AtvVoice::set_ruhe(bool ruhe) {
   // Stoppen erledigt loop(), sobald keine Aufnahme mehr laeuft
 }
 
+void AtvVoice::aufn_start_() {
+  this->aufn_akt_ = (uint8_t) ((this->aufn_akt_ + 1) % AUFN_ANZ);
+  Aufn &a = this->aufn_[this->aufn_akt_];
+  if (a.d == nullptr) a.d = (uint8_t *) heap_caps_malloc(AUFN_BYTES, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  a.n = 0;
+  a.rate = this->sample_rate_;
+  a.drops = 0;
+  a.nr = ++this->aufn_nr_;
+  a.start_ms = millis();
+  a.host = this->host_opened_;
+  a.dock = this->dock_aktiv_;
+  this->aufn_laeuft_ = a.d != nullptr;
+}
+
+void AtvVoice::aufn_dazu_(const uint8_t *d, uint32_t n) {
+  if (!this->aufn_laeuft_) return;
+  Aufn &a = this->aufn_[this->aufn_akt_];
+  if (a.d == nullptr || a.n + n > AUFN_BYTES) return;
+  memcpy(a.d + a.n, d, n);
+  a.n += n;
+}
+
+// Ausgabe: je Aufnahme eine Kopfzeile, dann 96 Byte pro Zeile als Hex (s. tools/sprachaufnahme.py)
+void AtvVoice::aufn_loop_() {
+  if (this->aufn_aus_ < 0 || this->state_ != ATVV_IDLE) return;
+  static const char HEX[] = "0123456789abcdef";
+  for (int zeilen = 0; zeilen < 3 && this->aufn_aus_ >= 0;) {
+    if (this->aufn_aus_ >= AUFN_ANZ) {
+      ESP_LOGI(TAG, "AUFN-ENDE");
+      this->aufn_aus_ = -1;
+      return;
+    }
+    // aelteste zuerst: Ring ab aufn_akt_ + 1
+    const Aufn &a = this->aufn_[(this->aufn_akt_ + 1 + this->aufn_aus_) % AUFN_ANZ];
+    if (a.d == nullptr || a.n == 0) { this->aufn_aus_++; this->aufn_off_ = 0; continue; }
+    if (this->aufn_off_ == 0)
+      ESP_LOGI(TAG, "AUFN-KOPF nr=%u rate=%u bytes=%u drops=%u host=%d dock=%d start=%u", (unsigned) a.nr,
+               (unsigned) a.rate, (unsigned) a.n, (unsigned) a.drops, a.host ? 1 : 0, a.dock ? 1 : 0,
+               (unsigned) a.start_ms);
+    char z[2 * 96 + 1];
+    const uint32_t k = std::min<uint32_t>(96, a.n - this->aufn_off_);
+    for (uint32_t i = 0; i < k; i++) {
+      z[2 * i] = HEX[a.d[this->aufn_off_ + i] >> 4];
+      z[2 * i + 1] = HEX[a.d[this->aufn_off_ + i] & 15];
+    }
+    z[2 * k] = 0;
+    ESP_LOGI(TAG, "AUFN %u %u %s", (unsigned) a.nr, (unsigned) this->aufn_off_, z);
+    this->aufn_off_ += k;
+    zeilen++;
+    if (this->aufn_off_ >= a.n) { this->aufn_aus_++; this->aufn_off_ = 0; }
+  }
+}
+
 void AtvVoice::loop() {
+  this->aufn_loop_();
   if (this->mic_offen_) {   // Verbinden kam vor dem Setup (s. atvv_on_connect)
     this->mic_offen_ = false;
     if (this->connected_ && this->microphone_ != nullptr && !this->mic_running_ && !this->mic_blocked_ && !this->ruhe_) {
@@ -1102,11 +1197,16 @@ void AtvVoice::audio_task_loop_() {
       continue;
     }
     // Reiner ADPCM-Nibble-Strom, kein Header pro Block (VERSUCH 6).
+    // 2026-12-04: Das FRUEHERE Sample gehoert ins OBERE Nibble. Googles Referenz-Decoder (hid-atv-jarvis.c,
+    // snd_atvr_decode_adpcm_packet: "process first nibble" = raw >> 4) liest High-Nibble zuerst. Wir packten
+    // bisher Low zuerst (Microsoft-WAV-Konvention) - der Streamer bekam jedes Sample-Paar vertauscht, was die
+    // Schrittweiten-Anpassung verfaelscht: hoerbar als Rauschen/Verzerrung, Erkennung nur "naja".
     for (size_t i = 0; i < ATVV_FRAME_SAMPLES; i += 2) {
-      uint8_t low = this->encoder_.encode(samples[i]);
-      uint8_t high = this->encoder_.encode(samples[i + 1]);
-      frame[i / 2] = (uint8_t) (low | (high << 4));
+      const uint8_t erst = this->encoder_.encode(samples[i]);
+      const uint8_t dann = this->encoder_.encode(samples[i + 1]);
+      frame[i / 2] = (uint8_t) ((erst << 4) | dann);
     }
+    this->aufn_dazu_(frame, ATVV_FRAME_PAYLOAD);
     if (!this->send_audio_frame_(frame)) {
       vTaskDelay(pdMS_TO_TICKS(2));
       continue;

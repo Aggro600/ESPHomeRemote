@@ -951,7 +951,10 @@ void DockHid::atvv_write_(uint16_t conn_id, const uint8_t *v, uint16_t n) {
     r[0] = ATVV_CAPS_RESP;
     r[1] = n > 1 ? v[1] : 1;
     r[2] = n > 2 ? v[2] : 0;
-    r[3] = 0x02;   // ADPCM 16 kHz - so kodiert die Remote ueber das Dock
+    // 2026-12-04: 0x03 = ADPCM 8 + 16 kHz wie Google-Original und BT25. Mit nur 0x02 schickte der Streamer bei
+    // Sprachsuche aus Apps (SmartTube-Mikrofon, neue Google-Erkennung) nie MIC_OPEN, nur nach 5 s MIC_CLOSE.
+    // Die Remote streamt weiter 16 kHz und nennt den Codec im AUDIO_START.
+    r[3] = 0x03;
     r[4] = 0x03;
     r[6] = 20;
     if (codecs != 0 && (codecs & 0x02) == 0) ESP_LOGW(TAG, "Fernseher kann kein ADPCM 16 kHz (0x%04X) - Sprache wird nicht gehen", codecs);
@@ -995,6 +998,8 @@ bool DockHid::sprache(uint8_t p, uint8_t art, const uint8_t *d, uint16_t n) {
       for (auto &v : verb_) if (v.aktiv && v.sicher && v.platz == p) sz_.mtu = v.mtu;
     }
     ESP_LOGI(TAG, "Platz %u: Sprache von der Remote (MTU %u)", (unsigned) p + 1, sz_.mtu);
+
+    takt_(p, true);
   }
   if (!ctl) sz_.rein += n;
   // Audio in Stuecke passend zur Verbindung (MTU - 3, hoechstens 128 Byte wie atv_voice)
@@ -1065,7 +1070,9 @@ void DockHid::sprache_loop_(uint32_t jetzt) {
   }
   for (auto &x : w) {
     const bool auf = x.second[0] == ATVV_MIC_OPEN;
-    ESP_LOGI(TAG, "Platz %u: Fernseher %s das Mikrofon", (unsigned) x.first + 1, auf ? "will" : "schliesst");
+    ESP_LOGI(TAG, "Platz %u: Fernseher %s das Mikrofon (%02X %02X %02X %02X, %u Byte)", (unsigned) x.first + 1, auf ? "will" : "schliesst",
+             x.second[0], x.second.size() > 1 ? x.second[1] : 0, x.second.size() > 2 ? x.second[2] : 0,
+             x.second.size() > 3 ? x.second[3] : 0, (unsigned) x.second.size());
     if (!auf && sprache_platz_ == (int8_t) x.first) {   // wie atv_voice: Schliessen mit AUDIO_STOP (Grund 0) bestaetigen
       uint8_t stop[20] = {ATVV_AUDIO_STOP, 0x00};
       if (!ring_rein_(x.first, true, stop, sizeof(stop))) { ring_leeren_(); ring_rein_(x.first, true, stop, sizeof(stop)); }
@@ -1102,11 +1109,30 @@ void DockHid::sprache_loop_(uint32_t jetzt) {
     ESP_LOGI(TAG, "Platz %d: Sprache fertig nach %.1f s - %u Byte von der Remote, %u an den Fernseher, %u verworfen, Puffer max %u, MTU %u",
              sprache_platz_ + 1, (jetzt - sz_.start_ms) / 1000.0f, (unsigned) sz_.rein, (unsigned) sz_.raus, (unsigned) sz_.weg,
              (unsigned) sz_.max_belegt, sz_.mtu);
+    takt_((uint8_t) sprache_platz_, false);
     sprache_platz_ = -1;
     esp_coex_preference_set(ESP_COEX_PREFER_BALANCE);
     scan_wieder_ms_ = jetzt + 500;
   }
   if (sprache_platz_ >= 0) scan_wieder_ms_ = jetzt + 1000;   // waehrenddessen kein Proxy-Scan
+}
+
+// 2026-12-04: Waehrend der Sprache schnellen Verbindungstakt anfordern wie echte Sprach-Fernbedienungen.
+// Ohne das lief der Ringpuffer zum Streamer voll (bis 45 % Audio verworfen -> falsch erkannt).
+void DockHid::takt_(uint8_t p, bool schnell) {
+  esp_ble_conn_update_params_t c = {};
+  {
+    std::lock_guard<std::mutex> l(mtx_);
+    bool da = false;
+    for (auto &v : verb_) if (v.aktiv && v.sicher && v.platz == p) { memcpy(c.bda, v.bda, 6); da = true; }
+    if (!da) return;
+  }
+  c.min_int = schnell ? 6 : 12;     // 7,5 ms bzw. 15 ms
+  c.max_int = schnell ? 12 : 24;    // 15 ms bzw. 30 ms
+  c.latency = 0;
+  c.timeout = 400;                  // 4 s
+  const esp_err_t e = esp_ble_gap_update_conn_params(&c);
+  ESP_LOGI(TAG, "Platz %u: %s Takt angefordert (%s)", (unsigned) p + 1, schnell ? "schnellen" : "normalen", esp_err_to_name(e));
 }
 
 // ------------------------------------------------------------------ Senden

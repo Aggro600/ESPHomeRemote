@@ -59,7 +59,7 @@ esphome:
   friendly_name: ${friendly_name}
   project:   # Version: setzt tools/release.py, der Konfigurator vergleicht sie mit der Integration (Update-Hinweis)
     name: aggro600.esphomeremote
-    version: "2026.11.30.2"
+    version: "2026.12.4.1"
   # Bringt esp_pm.h fuer die Prozessor-Drosselung mit.
   includes:
     - <esp_flash.h>
@@ -5103,9 +5103,12 @@ script:
       # Abfrage startet.
       - delay: 250ms
       # Und auf die schnelle Bluetooth-Verbindung warten (aus dem Ruheprofil dauert das Umschalten > 200 ms).
+      # 2026-12-04: Ist die Remote selbst mit dem Geraet gekoppelt, auch auf die eigene Verbindung warten (bis
+      # 2 s nach dem Aufwachen) - direkt geht die Sprache mit 16 kHz, ueber das Dock nur mit 8 kHz (Engpass
+      # Dock -> Streamer). Erst danach das Dock nehmen.
       - wait_until:
-          condition: {lambda: "return id(kb).conn_fast_ready() || id(tk_cfg).platz_ueber_dock(id(kb).active_host_slot());"}
-          timeout: 450ms
+          condition: {lambda: "return (id(kb).is_connected() && id(kb).conn_fast_ready()) || id(tk_cfg).platz_ueber_dock(id(kb).active_host_slot()) || !id(kb).host_slot_bonded(id(kb).active_host_slot());"}
+          timeout: 2000ms
       # Nur starten, wenn die Taste noch gehalten wird. Ein kurzer Tipp - etwa
       # beim Doppeltipp zum Umschalten - startet sonst eine Abfrage, in die
       # niemand mehr hineinspricht.
@@ -6161,18 +6164,23 @@ script:
       - if:
           # Unterseite in einem Menue-Popup (2026-11-01, Licht-Popup > Wohnzimmer): Zurueck geht erst eine Seite hoch,
           # erst auf der Popup-Seite selbst schliesst es - vorher war das ganze Popup zu
-          condition: {lambda: "return id(popup_seite) >= 0 && id(popup_seite) == id(cur_page) && !(id(cur_page) == 98 && id(mn)->zurueck());"}
+          # 2026-12-01: zurueck() nur hier aufrufen - vorher lief es bei Erfolg im else-Zweig (nav_back_menue) ein
+          # zweites Mal, fand keine Seite mehr und schloss das Popup doch
+          condition: {lambda: "return id(popup_seite) >= 0 && id(popup_seite) == id(cur_page);"}
           then:
             - if:
-                # Knopf "_" (Konfigurator: Popup minimieren, 2026-10-27): weglegen wie die Menuetaste
-                condition: {lambda: 'return tasten::popup_knopf_min();'}
-                then: [{lambda: 'tasten::popup_minimieren();'}]
-                else:
-                  - lambda: |-
-                      id(popup_seite) = -1;
-                      // Tastatur per X geschlossen: nicht wiederkommen, solange sie am Streamer offen bleibt (max. 30 min)
-                      if (id(cur_page) == 41) { id(kbd_popup) = false; id(kbd_popup_zu) = true; id(kbd_popup_x) = true; id(kbd_popup_zu_ms) = millis(); }
-                  - script.execute: popup_schliessen
+                condition: {lambda: "return !(id(cur_page) == 98 && id(mn)->zurueck());"}
+                then:
+                  - if:
+                      # Knopf "_" (Konfigurator: Popup minimieren, 2026-10-27): weglegen wie die Menuetaste
+                      condition: {lambda: 'return tasten::popup_knopf_min();'}
+                      then: [{lambda: 'tasten::popup_minimieren();'}]
+                      else:
+                        - lambda: |-
+                            id(popup_seite) = -1;
+                            // Tastatur per X geschlossen: nicht wiederkommen, solange sie am Streamer offen bleibt (max. 30 min)
+                            if (id(cur_page) == 41) { id(kbd_popup) = false; id(kbd_popup_zu) = true; id(kbd_popup_x) = true; id(kbd_popup_zu_ms) = millis(); }
+                        - script.execute: popup_schliessen
           else:
             - script.execute: nav_back_menue
 
@@ -6949,6 +6957,13 @@ button:
     entity_category: diagnostic
     on_press:
       - lambda: 'logpuffer::ausgeben();'
+  # Messung Sprachqualitaet (2026-12-04): letzte 8 Aufnahmen (ADPCM wie an den Fernseher) als Hex ins Protokoll
+  - platform: template
+    name: "Sprachaufnahmen ausgeben"
+    icon: "mdi:waveform"
+    entity_category: diagnostic
+    on_press:
+      - lambda: 'id(voice).aufnahme_ausgeben();'
   # SD-Karte (Mikrofon ist gesperrt, solange sie eingebunden ist - geteilte Pins)
   - platform: template
     name: "SD: mounten"

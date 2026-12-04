@@ -2176,6 +2176,7 @@ void Menue::fokus_setzen_(int idx) {
       lv_obj_set_style_bg_opa(o, LV_OPA_TRANSP, 0);
       lv_obj_set_style_border_width(o, 0, 0);
     }
+    if (fokus_ != idx && licht_innen_(items_[fokus_])) { items_[fokus_].lteil = 0; licht_fokus_zeigen_(items_[fokus_], false); }
   }
   fokus_ = idx;
   if (idx == FOKUS_ZURUECK && zurueck_btn_ != nullptr) {
@@ -2194,6 +2195,8 @@ void Menue::fokus_setzen_(int idx) {
   }
   // Farbige Knoepfe behalten ihre Farbe, nur der Rahmen zeigt den Fokus. Standard: blauer Rahmen fuer alle
   // (2026-10-13, vorher farbige Knoepfe weiss); "fc" (Konfigurator "Markierung") gibt die Rahmenfarbe vor.
+  // Grosse Licht-Karte (2026-12-01): die Markierung steht in der Karte (Kopfzeile, Regler, Knopf)
+  if (licht_innen_(items_[idx])) { licht_fokus_zeigen_(items_[idx], true); lv_obj_scroll_to_view(o, LV_ANIM_ON); return; }
   if (items_[idx].bg == C_KARTE) lv_obj_set_style_bg_color(o, lv_color_hex(C_FOKUS), 0);
   const int32_t fc = farbe_von(items_[idx].j["fc"] | "");
   lv_obj_set_style_border_color(o, lv_color_hex(fc >= 0 ? (uint32_t) fc : hl_), 0);
@@ -2970,6 +2973,8 @@ void Menue::dd_markieren_() {
 }
 
 void Menue::dd_zu_() {
+  cancel_timeout("dd_wdh");
+  cancel_interval("dd_wdh");
   if (dd_box_ != nullptr) lv_obj_delete(dd_box_);
   dd_box_ = nullptr;
   dd_zeilen_.clear();
@@ -3042,10 +3047,27 @@ bool Menue::dd_taste_(int k, bool gedrueckt) {
     case 14: case 15: case 35: case 32: case 34: case 13: case 41: break;
     default: return false;   // andere Tasten (Lautstaerke ...) wie sonst
   }
+  // Hoch/Runter gehalten blaettert weiter (2026-12-01): erst nach 350 ms, dann alle 110 ms - am Ende der Liste
+  // bleibt die Markierung stehen statt umzuspringen; ein einzelner Druck springt wie bisher rundum.
+  cancel_timeout("dd_wdh");
+  cancel_interval("dd_wdh");
   if (!gedrueckt) return true;
   const int n = (int) dd_opts_.size();
-  if (k == 14 || k == 15) { dd_sel_ = (dd_sel_ + n - 1) % n; dd_markieren_(); }
-  else if (k == 35 || k == 32) { dd_sel_ = (dd_sel_ + 1) % n; dd_markieren_(); }
+  if (n > 0 && (k == 14 || k == 15 || k == 35 || k == 32)) {
+    const int d = (k == 14 || k == 15) ? -1 : 1;
+    dd_sel_ = (dd_sel_ + d + n) % n;
+    dd_markieren_();
+    set_timeout("dd_wdh", 350, [this, d]() {
+      set_interval("dd_wdh", 110, [this, d]() {
+        const int m = (int) dd_opts_.size();
+        if (dd_box_ == nullptr || m == 0) { cancel_interval("dd_wdh"); return; }
+        const int z = dd_sel_ + d;
+        if (z < 0 || z >= m) return;
+        dd_sel_ = z;
+        dd_markieren_();
+      });
+    });
+  }
   else if (k == 34) dd_waehlen_(dd_sel_);
   else dd_zu_();
   return true;

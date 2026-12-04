@@ -138,6 +138,8 @@ class AtvVoice : public Component, public espidf_ble_keyboard::AtvVoiceHook {
   void set_gain(float gain) { this->gain_ = gain; }
   void set_agc(bool enabled) { this->agc_enabled_ = enabled; }
   void set_soft_limit(bool enabled) { this->soft_limit_ = enabled; }
+  /// Messung (2026-12-04): die letzten Aufnahmen genau so, wie sie an den Fernseher gehen (ADPCM), als Hex ins Log.
+  void aufnahme_ausgeben() { this->aufn_aus_ = 0; this->aufn_off_ = 0; }
   /// Umschalten HD (16 kHz) / SD (8 kHz) zur Laufzeit. Das Mikrofon laeuft
   /// immer mit 16 kHz; bei 8 kHz greift die Dezimierung in on_mic_data_().
   void set_hd_mode(bool hd) {
@@ -214,6 +216,23 @@ class AtvVoice : public Component, public espidf_ble_keyboard::AtvVoiceHook {
   void set_ruhe(bool ruhe);
 
  protected:
+  // Messung (2026-12-04): Ring der letzten AUFN_ANZ Aufnahmen im PSRAM (je bis 12 s bei 16 kHz)
+  static const uint8_t AUFN_ANZ = 8;
+  static const uint32_t AUFN_BYTES = 12 * 8000;
+  struct Aufn {
+    uint8_t *d{nullptr};
+    uint32_t n{0}, rate{0}, drops{0}, nr{0}, start_ms{0};
+    bool host{false}, dock{false};
+  };
+  Aufn aufn_[AUFN_ANZ];
+  uint8_t aufn_akt_{0};
+  uint32_t aufn_nr_{0};
+  volatile bool aufn_laeuft_{false};
+  int aufn_aus_{-1};
+  uint32_t aufn_off_{0};
+  void aufn_start_();
+  void aufn_dazu_(const uint8_t *d, uint32_t n);
+  void aufn_loop_();
   void handle_get_caps_(const uint8_t *value, uint16_t len);
   void handle_mic_open_(const uint8_t *value, uint16_t len);
   void start_streaming_();
@@ -327,6 +346,7 @@ class AtvVoice : public Component, public espidf_ble_keyboard::AtvVoiceHook {
   // VERSUCH 27: Verlaufsspeicher fuer den Anti-Aliasing-Filter vor der
   // Dezimierung (Binomialfilter [1,3,3,1]/8).
   int32_t aa_hist_[3]{0, 0, 0};
+  float hp_x1_{0.0f}, hp_y1_{0.0f};   // Gleichanteil-Filter (2026-12-04)
   // VERSUCH 13: Anzahl roher Mic-Samples, die nach Start noch verworfen
   // werden - ueberbrueckt den I2S/DC-Einschwingvorgang, der sonst als lauter
   // Knacks/Schwung am Anfang jeder Aufnahme landet.
