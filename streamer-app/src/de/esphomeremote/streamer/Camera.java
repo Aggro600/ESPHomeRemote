@@ -1,6 +1,7 @@
 package de.esphomeremote.streamer;
 
 import android.accessibilityservice.AccessibilityService;
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -18,7 +19,11 @@ import android.provider.Settings;
 import android.util.DisplayMetrics;
 import android.util.Log;
 import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.VelocityTracker;
 import android.view.View;
+import android.view.ViewConfiguration;
+import android.view.animation.DecelerateInterpolator;
 import android.view.WindowManager;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
@@ -52,7 +57,19 @@ import java.nio.charset.StandardCharsets;
 // mit Touchscreen nimmt das Fenster Beruehrungen an (nur innerhalb, FLAG_NOT_TOUCH_MODAL - daneben bedient man die App
 // wie gewohnt) und zeigt oben rechts ein X. Antippen schliesst das Overlay und meldet es an den Webhook der Integration
 // ({"kamera": {"aktion": "zu"}}), damit der Kamera-Sensor in HA auf "aus" geht. Fernseher (ohne Touch) wie bisher.
+//
+// Schoener (2026-12-06, Nutzer: "mach alles"):
+//   - Fenster gleitet von rechts herein/hinaus (res/anim/kamera_*, Stil KameraFenster)
+//   - sofort das letzte Standbild statt "Verbinde ...", das Live-Bild blendet weich darueber
+//   - Kamerawechsel im selben Fenster: neue Kamera blendet ueber die alte (wechsel() auf der Seite)
+//   - Groesse/Ecke aendern: das Fenster gleitet/waechst dorthin (gleiten(); Lage daher absolut, oben links gezaehlt)
+//   - Klingel (--ez klingel true): Rahmen pulsiert blau wie die Akzentfarbe der Remote, Glocke im Titel
+//   - Touch: nach rechts wischen schliesst (wie das X)
 final class Camera {
+    private static final int BLAU = 0xFF3B82F6;   // Akzent der Remote (esphomeremote-accent.h)
+    private static WindowManager.LayoutParams lp;
+    private static GradientDrawable rahmenBg;
+    private static ValueAnimator lageAnim, puls;
     static final String AKTION = "de.esphomeremote.streamer.CAMERA";
     private static final Handler h = new Handler(Looper.getMainLooper());
     private static FrameLayout rahmen;
@@ -72,7 +89,7 @@ final class Camera {
         if (!k.startsWith("camera.") || !b.startsWith("http")) return;
         try {
             zeigen(s, k, nz(i.getStringExtra("name")), b, nz(i.getStringExtra("groesse")), nz(i.getStringExtra("position")),
-                    i.getBooleanExtra("schliessen", true) && touch(s));
+                    i.getBooleanExtra("schliessen", true) && touch(s), i.getBooleanExtra("klingel", false));
         } catch (Exception ex) {
             Log.w(State.TAG, "Kamera: " + ex);
         }
@@ -163,33 +180,44 @@ final class Camera {
                         | (x ? WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL : WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
                 PixelFormat.TRANSLUCENT);
-        int g;
+        // Lage absolut von oben links (2026-12-06): so kann gleiten() zwischen allen Ecken/Groessen ueberblenden
+        int px, py;
         switch (groesse.startsWith("Fast") ? "center" : position) {
-            case "top-left": g = Gravity.TOP | Gravity.START; break;
-            case "bottom-left": g = Gravity.BOTTOM | Gravity.START; break;
-            case "bottom-right": g = Gravity.BOTTOM | Gravity.END; break;
-            case "center": g = Gravity.CENTER; break;
-            default: g = Gravity.TOP | Gravity.END;
+            case "top-left": px = rand; py = rand; break;
+            case "bottom-left": px = rand; py = H - hh - rand; break;
+            case "bottom-right": px = W - w - rand; py = H - hh - rand; break;
+            case "center": px = (W - w) / 2; py = (H - hh) / 2; break;
+            default: px = W - w - rand; py = rand;
         }
-        p.gravity = g;
-        p.x = g == Gravity.CENTER ? 0 : rand;
-        p.y = g == Gravity.CENTER ? 0 : rand;
+        p.gravity = Gravity.TOP | Gravity.LEFT;
+        p.x = px;
+        p.y = py;
         p.setTitle("ESPHomeRemote Kamera");
+        // Herein-/Hinausgleiten von rechts wie bei Apple TV (2026-12-05). Das System animiert das ganze Fenster
+        // (fluessig, ohne Neu-Layout pro Bild); die Dauer folgt der Animations-Skalierung des Geraets.
+        final int anim = c.getResources().getIdentifier("KameraFenster", "style", c.getPackageName());
+        if (anim != 0) p.windowAnimations = anim;
         return p;
     }
 
-    private static void zeigen(AccessibilityService s, String k, String name, String b, String groesse, String position, boolean x) throws Exception {
+    private static void zeigen(AccessibilityService s, String k, String name, String b, String groesse, String position, boolean x,
+                               boolean klingel) throws Exception {
         WindowManager wm = (WindowManager) s.getSystemService(Context.WINDOW_SERVICE);
         WindowManager.LayoutParams p = lage(s, groesse, position, x);
-        if (rahmen != null && k.equals(kamera) && b.equals(basis) && x == mitX) {   // dieselbe Kamera: nur Groesse/Ecke/Name
-            wm.updateViewLayout(rahmen, p);
-            web.evaluateJavascript("titel(" + JSONObject.quote(name) + ")", null);
+        if (rahmen != null && b.equals(basis) && x == mitX) {
+            // Fenster offen: andere Kamera blendet auf der Seite ueber die alte, Groesse/Ecke gleiten dorthin
+            if (k.equals(kamera)) web.evaluateJavascript("titel(" + JSONObject.quote(name) + ")", null);
+            else web.evaluateJavascript("wechsel(" + JSONObject.quote(k) + "," + JSONObject.quote(name) + ")", null);
+            kamera = k;
+            web.evaluateJavascript("klingel(" + klingel + ")", null);
+            klingelRahmen(klingel);
+            gleiten(wm, p);
             return;
         }
         aus();
         kamera = k;
         basis = b;
-        rahmen = new FrameLayout(s);
+        rahmen = x ? new Wisch(s) : new FrameLayout(s);
         // Runde Karte wie im HA-Theme (Nutzer 2026-11-01: "Ecken schoen rund, moderner, der duenne weisse Rahmen
         // gefaellt mir"). Das Bild liegt mit Abstand innerhalb, nur leicht gerundet - so schneidet die grosse Rundung
         // nichts vom Kamerabild ab (vorher fehlte unten rechts ein Teil des Kamera-Namens).
@@ -199,6 +227,7 @@ final class Camera {
         bg.setCornerRadius(18 * dp);
         bg.setStroke(Math.max(1, Math.round(1.2f * dp)), 0x80FFFFFF);
         rahmen.setBackground(bg);
+        rahmenBg = bg;
         final int pad = Math.round(6 * dp);
         rahmen.setPadding(pad, pad, pad, pad);
         FrameLayout innen = new FrameLayout(s);
@@ -224,21 +253,157 @@ final class Camera {
         rahmen.addView(innen, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         mitX = x;
         if (x) schliessKnopf(s, rahmen, dp);
+        lp = p;
         wm.addView(rahmen, p);
+        klingelRahmen(klingel);
         // Basis = HA: Anfragen der Seite gehen an denselben Ursprung (kein CORS noetig)
         final int i = b.indexOf("/api/");
-        web.loadDataWithBaseURL(i > 0 ? b.substring(0, i + 1) : b, seite(k, name, b), "text/html", "utf-8", null);
+        web.loadDataWithBaseURL(i > 0 ? b.substring(0, i + 1) : b, seite(k, name, b, klingel), "text/html", "utf-8", null);
         Log.i(State.TAG, "Kamera " + k + " (" + groesse + ", " + position + ")");
+    }
+
+    // Fenster gleitet/waechst zur neuen Lage (Groesse oder Ecke geaendert) statt zu springen
+    private static void gleiten(WindowManager wm, WindowManager.LayoutParams ziel) {
+        if (lageAnim != null) lageAnim.cancel();
+        final WindowManager.LayoutParams a = lp;
+        if (a == null || rahmen == null) return;
+        final int x0 = a.x, y0 = a.y, w0 = a.width, h0 = a.height;
+        if (x0 == ziel.x && y0 == ziel.y && w0 == ziel.width && h0 == ziel.height) return;
+        final View r = rahmen;
+        final ValueAnimator va = ValueAnimator.ofFloat(0f, 1f);
+        va.setDuration(700);
+        va.setInterpolator(new DecelerateInterpolator(2f));
+        va.addUpdateListener(v -> {
+            if (rahmen != r) { v.cancel(); return; }
+            final float f = (float) v.getAnimatedValue();
+            a.x = Math.round(x0 + (ziel.x - x0) * f);
+            a.y = Math.round(y0 + (ziel.y - y0) * f);
+            a.width = Math.round(w0 + (ziel.width - w0) * f);
+            a.height = Math.round(h0 + (ziel.height - h0) * f);
+            try { wm.updateViewLayout(r, a); } catch (Exception ignored) { }
+        });
+        lageAnim = va;
+        va.start();
+    }
+
+    // Klingel: Rahmen in Blau, die ersten Sekunden pulsierend; sonst duenn weiss wie bisher
+    private static void klingelRahmen(boolean an) {
+        if (puls != null) { puls.cancel(); puls = null; }
+        final GradientDrawable bg = rahmenBg;
+        if (bg == null || rahmen == null) return;
+        final float dp = rahmen.getResources().getDisplayMetrics().density;
+        if (!an) {
+            bg.setStroke(Math.max(1, Math.round(1.2f * dp)), 0x80FFFFFF);
+            return;
+        }
+        final int breit = Math.max(2, Math.round(3f * dp));
+        final ValueAnimator va = ValueAnimator.ofFloat(0f, 1f);
+        va.setDuration(900);
+        va.setRepeatMode(ValueAnimator.REVERSE);
+        va.setRepeatCount(9);   // ~9 s pulsieren, dann bleibt er kraeftig blau
+        va.addUpdateListener(v -> {
+            final float f = (float) v.getAnimatedValue();
+            final int alpha = Math.round(0x55 + (0xFF - 0x55) * f);
+            bg.setStroke(Math.round(breit * (0.7f + 0.6f * f)), (alpha << 24) | (BLAU & 0xFFFFFF));
+        });
+        va.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(android.animation.Animator an2) { bg.setStroke(breit, BLAU); }
+        });
+        puls = va;
+        va.start();
+    }
+
+    // Touch-Geraete: Fenster mit dem Finger nach rechts wegwischen (wie das X), sonst zurueckgleiten
+    private static final class Wisch extends FrameLayout {
+        private final int slop;
+        private float x0, y0;
+        private int lx0;
+        private boolean zieht;
+        private VelocityTracker vt;
+
+        Wisch(Context c) {
+            super(c);
+            slop = ViewConfiguration.get(c).getScaledTouchSlop();
+        }
+
+        private void anfang(MotionEvent e) {
+            x0 = e.getRawX();
+            y0 = e.getRawY();
+            lx0 = lp != null ? lp.x : 0;
+            zieht = false;
+            if (vt != null) vt.recycle();
+            vt = VelocityTracker.obtain();
+            vt.addMovement(e);
+        }
+
+        private boolean beginnt(MotionEvent e) {
+            final float dx = e.getRawX() - x0, dy = e.getRawY() - y0;
+            if (!zieht && dx > slop && dx > Math.abs(dy) * 1.5f) {
+                zieht = true;
+                if (lageAnim != null) lageAnim.cancel();
+            }
+            return zieht;
+        }
+
+        @Override public boolean onInterceptTouchEvent(MotionEvent e) {
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN: anfang(e); return false;
+                case MotionEvent.ACTION_MOVE: if (vt != null) vt.addMovement(e); return beginnt(e);
+                default: return false;
+            }
+        }
+
+        @Override public boolean onTouchEvent(MotionEvent e) {
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    anfang(e);
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    if (vt != null) vt.addMovement(e);
+                    if (beginnt(e) && lp != null && rahmen == this) {
+                        lp.x = lx0 + Math.round(Math.max(0, e.getRawX() - x0));
+                        try { ((WindowManager) getContext().getSystemService(Context.WINDOW_SERVICE)).updateViewLayout(this, lp); }
+                        catch (Exception ignored) { }
+                    }
+                    return true;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    if (zieht && rahmen == this && lp != null) {
+                        float v = 0;
+                        if (vt != null) { vt.addMovement(e); vt.computeCurrentVelocity(1000); v = vt.getXVelocity(); }
+                        final float dx = e.getRawX() - x0;
+                        if (e.getActionMasked() == MotionEvent.ACTION_UP && (dx > getWidth() * 0.25f || v > 1200)) {
+                            final Context c = getContext();
+                            aus();
+                            new Thread(() -> zuMelden(c), "kamera-zu").start();
+                        } else {
+                            WindowManager.LayoutParams z = new WindowManager.LayoutParams();
+                            z.copyFrom(lp);
+                            z.x = lx0;
+                            gleiten((WindowManager) getContext().getSystemService(Context.WINDOW_SERVICE), z);
+                        }
+                    }
+                    zieht = false;
+                    if (vt != null) { vt.recycle(); vt = null; }
+                    return true;
+                default:
+                    return true;
+            }
+        }
     }
 
     static void aus() {
         h.removeCallbacks(schliessen);
+        if (lageAnim != null) { lageAnim.cancel(); lageAnim = null; }
+        if (puls != null) { puls.cancel(); puls = null; }
         if (rahmen == null) return;
         final FrameLayout r = rahmen;
         final WebView w = web;
         rahmen = null;
         web = null;
         kamera = "";
+        lp = null;
+        rahmenBg = null;
         try { w.evaluateJavascript("schluss()", null); } catch (Exception ignored) { }
         h.postDelayed(() -> {
             try {
@@ -248,39 +413,68 @@ final class Camera {
         }, 150);
     }
 
-    // Webseite im Overlay: WebRTC (Angebot an HA, Antwort + Kandidaten zurueck), sonst HLS, sonst Standbilder
-    private static String seite(String k, String name, String b) {
+    // Webseite im Overlay: WebRTC (Angebot an HA, Antwort + Kandidaten zurueck), sonst HLS, sonst Standbilder.
+    // Jede Kamera ist eine Ebene (.e): zuerst das letzte Standbild (sofort da), das Live-Video blendet darueber.
+    // wechsel() legt die neue Kamera als Ebene obenauf und blendet sie ueber die alte, die danach geschlossen wird.
+    private static String seite(String k, String name, String b, boolean klingel) {
         return "<!doctype html><html><head><style>"
                 + "@font-face{font-family:A;src:url(/local/fonts/Audiowide-Regular.ttf)}"
                 + "html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:A,sans-serif}"
-                + "video,img{position:fixed;left:0;top:0;width:100vw;height:100vh;object-fit:contain;background:#000}"
-                + "#t{position:absolute;left:0;right:0;top:0;padding:6px 10px;color:#fff;font-size:15px;"
-                + "background:linear-gradient(#000a,#0000);font-weight:600}#t:empty{display:none}"
-                + "#m{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#aaa;font-size:14px}"
-                + "</style></head><body><div id=m>Verbinde …</div><video id=v autoplay muted playsinline></video>"
-                + "<img id=i hidden><div id=t></div><script>"
-                + "const B=" + JSONObject.quote(b) + ",K=" + JSONObject.quote(k) + ";let N=" + JSONObject.quote(name) + ",pc=null,sid='',bild=0;"
-                + "const v=document.getElementById('v'),im=document.getElementById('i'),m=document.getElementById('m'),t=document.getElementById('t');"
-                + "function zeige(){t.textContent=N}"   // nur der Name, keine Uhr (Nutzer 2026-11-01)
-                + "function titel(n){N=n;zeige()}zeige();"
-                + "function schluss(){try{pc&&pc.close()}catch(e){}if(sid)fetch(B+'/schluss',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kamera:K,sitzung:sid})})}"
-                + "function laeuft(ms){return new Promise((ok,nein)=>{if(v.readyState>=2)return ok();const z=setTimeout(()=>nein('zeit'),ms);"
-                + "v.addEventListener('playing',()=>{clearTimeout(z);ok()},{once:true})})}"
-                + "async function webrtc(){pc=new RTCPeerConnection();pc.addTransceiver('video',{direction:'recvonly'});"
-                + "pc.addTransceiver('audio',{direction:'recvonly'});pc.ontrack=e=>{if(!v.srcObject)v.srcObject=e.streams[0]||new MediaStream([e.track])};"
+                + ".e{position:fixed;inset:0;background:#000;opacity:0;transition:opacity .5s ease}.e.da{opacity:1}"
+                + ".e video,.e img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain}"
+                + ".e video{opacity:0;transition:opacity .6s ease}.e video.da{opacity:1}"
+                + "#t{position:absolute;z-index:5;left:0;right:0;top:0;padding:6px 10px;color:#fff;font-size:15px;"
+                + "background:linear-gradient(#000a,#0000);font-weight:600;display:flex;align-items:center;gap:8px}#t.leer{display:none}"
+                + "#g{display:none;flex:none;width:26px;height:26px;border-radius:50%;background:#3B82F6;align-items:center;"
+                + "justify-content:center;animation:puls 1.5s ease-out 6}body.klingel #g{display:flex}"
+                + "#g svg{width:17px;height:17px;fill:#fff;transform-origin:50% 12%;animation:wackel 1.5s ease-in-out 6}"
+                + "@keyframes puls{0%{box-shadow:0 0 0 0 rgba(59,130,246,.75)}70%,100%{box-shadow:0 0 0 11px rgba(59,130,246,0)}}"
+                + "@keyframes wackel{0%,55%,100%{transform:rotate(0)}8%{transform:rotate(18deg)}18%{transform:rotate(-15deg)}"
+                + "28%{transform:rotate(10deg)}38%{transform:rotate(-6deg)}47%{transform:rotate(3deg)}}"
+                + "#m{position:absolute;z-index:4;inset:0;display:flex;align-items:center;justify-content:center;color:#aaa;font-size:14px;pointer-events:none}"
+                + "</style></head><body><div id=m>Verbinde …</div><div id=t><span id=g><svg viewBox='0 0 24 24'><path d='"
+                + "M21,19V20H3V19L5,17V11C5,7.9 7.03,5.17 10,4.29C10,4.19 10,4.1 10,4A2,2 0 0,1 12,2A2,2 0 0,1 14,4C14,4.1 14,4.19 "
+                + "14,4.29C16.97,5.17 19,7.9 19,11V17L21,19M14,21A2,2 0 0,1 12,23A2,2 0 0,1 10,21'/></svg></span><span id=n></span></div><script>"
+                + "const B=" + JSONObject.quote(b) + ";let N=" + JSONObject.quote(name) + ",KL=" + klingel + ";const alle=[];"
+                + "const m=document.getElementById('m'),t=document.getElementById('t'),n=document.getElementById('n');"
+                + "function zeige(){n.textContent=N;t.classList.toggle('leer',!N&&!KL);document.body.classList.toggle('klingel',KL)}"   // nur der Name, keine Uhr (Nutzer 2026-11-01)
+                + "function titel(x){N=x;zeige()}function klingel(x){KL=!!x;zeige()}zeige();"
+                + "function bildUrl(K){return B+'/bild?kamera='+encodeURIComponent(K)+'&t='+Date.now()}"
+                + "function abmelden(o){if(o.sid)fetch(B+'/schluss',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kamera:o.K,sitzung:o.sid})});o.sid=''}"
+                + "function stopp(o){o.aus=true;try{o.pc&&o.pc.close()}catch(e){}o.pc=null;abmelden(o);try{o.v.pause();o.v.srcObject=null;o.v.removeAttribute('src')}catch(e){}}"
+                + "function weg(o){stopp(o);o.d.remove();const i=alle.indexOf(o);if(i>=0)alle.splice(i,1)}"
+                + "function schluss(){alle.slice().forEach(stopp)}"
+                // Ebene sichtbar: einblenden, aeltere Ebenen danach schliessen
+                + "function sichtbar(o){if(o.aus||o.d.classList.contains('da'))return;o.d.classList.add('da');m.textContent='';"
+                + "const i=alle.indexOf(o);alle.slice(0,i).forEach(a=>{if(!a.fort){a.fort=true;setTimeout(()=>weg(a),650)}})}"
+                + "function live(o){if(o.aus)return;o.v.classList.add('da');sichtbar(o);setTimeout(()=>{if(!o.aus)o.im.hidden=true},800)}"
+                + "function laeuft(o,ms){return new Promise((ok,nein)=>{if(o.v.readyState>=2)return ok();const z=setTimeout(()=>nein('zeit'),ms);"
+                + "o.v.addEventListener('playing',()=>{clearTimeout(z);ok()},{once:true})})}"
+                + "async function webrtc(o){const pc=o.pc=new RTCPeerConnection();pc.addTransceiver('video',{direction:'recvonly'});"
+                + "pc.addTransceiver('audio',{direction:'recvonly'});pc.ontrack=e=>{if(!o.v.srcObject)o.v.srcObject=e.streams[0]||new MediaStream([e.track])};"
                 + "await pc.setLocalDescription(await pc.createOffer());"
                 + "await new Promise(ok=>{if(pc.iceGatheringState==='complete')return ok();const z=setTimeout(ok,1500);"
                 + "pc.addEventListener('icegatheringstatechange',()=>{if(pc.iceGatheringState==='complete'){clearTimeout(z);ok()}})});"
-                + "const r=await(await fetch(B+'/offer',{method:'POST',headers:{'Content-Type':'application/json'},"
-                + "body:JSON.stringify({kamera:K,sdp:pc.localDescription.sdp})})).json();if(r.fehler)throw r.fehler;sid=r.sitzung||'';"
+                + "if(o.aus)throw 'aus';const r=await(await fetch(B+'/offer',{method:'POST',headers:{'Content-Type':'application/json'},"
+                + "body:JSON.stringify({kamera:o.K,sdp:pc.localDescription.sdp})})).json();if(r.fehler)throw r.fehler;o.sid=r.sitzung||'';"
+                + "if(o.aus){abmelden(o);throw 'aus'}"
                 + "await pc.setRemoteDescription({type:'answer',sdp:r.sdp});for(const c of r.kandidaten||[]){try{await pc.addIceCandidate(c)}catch(e){}}"
-                + "await laeuft(8000)}"
-                + "async function hls(){schluss();pc=null;sid='';v.srcObject=null;const r=await(await fetch(B+'/hls?kamera='+encodeURIComponent(K))).json();"
-                + "if(!r.url)throw r.fehler||'hls';v.src=r.url;v.play().catch(()=>{});await laeuft(12000)}"
-                + "function bilder(){v.hidden=true;im.hidden=false;const lade=()=>{const n=new Image();n.onload=()=>{im.src=n.src;m.textContent='';setTimeout(lade,1200)};"
-                + "n.onerror=()=>setTimeout(lade,3000);n.src=B+'/bild?kamera='+encodeURIComponent(K)+'&t='+Date.now()};lade()}"
-                + "(async()=>{try{await webrtc();m.textContent='';return}catch(e){console.log('webrtc',e)}"
-                + "try{await hls();m.textContent='';return}catch(e){console.log('hls',e)}m.textContent='';bilder()})();"
+                + "await laeuft(o,8000)}"
+                + "async function hls(o){try{o.pc&&o.pc.close()}catch(e){}o.pc=null;abmelden(o);o.v.srcObject=null;"
+                + "const r=await(await fetch(B+'/hls?kamera='+encodeURIComponent(o.K))).json();"
+                + "if(!r.url)throw r.fehler||'hls';if(o.aus)throw 'aus';o.v.src=r.url;o.v.play().catch(()=>{});await laeuft(o,12000)}"
+                + "function bilder(o){o.v.hidden=true;const lade=()=>{if(o.aus)return;const x=new Image();"
+                + "x.onload=()=>{if(o.aus)return;o.im.hidden=false;o.im.src=x.src;sichtbar(o);setTimeout(lade,1200)};"
+                + "x.onerror=()=>setTimeout(lade,3000);x.src=bildUrl(o.K)};lade()}"
+                + "function start(K){const d=document.createElement('div');d.className='e';d.innerHTML='<img><video autoplay muted playsinline></video>';"
+                + "document.body.insertBefore(d,m);const o={K,d,im:d.querySelector('img'),v:d.querySelector('video'),pc:null,sid:'',aus:false};alle.push(o);"
+                + "const s=new Image();s.onload=()=>{if(o.aus||o.v.classList.contains('da'))return;o.im.src=s.src;sichtbar(o)};s.src=bildUrl(K);"   // sofort ein Bild
+                + "(async()=>{try{await webrtc(o);live(o);return}catch(e){console.log('webrtc',e)}if(o.aus)return;"
+                + "try{await hls(o);live(o);return}catch(e){console.log('hls',e)}if(o.aus)return;bilder(o)})()}"
+                // Kamerawechsel: noch nicht sichtbare Ebenen verwerfen, neue Ebene obenauf
+                + "function wechsel(K,x){N=x;zeige();alle.filter(a=>!a.d.classList.contains('da')).forEach(weg);"
+                + "if(alle.some(a=>a.K===K&&!a.fort))return;start(K)}"
+                + "start(" + JSONObject.quote(k) + ");"
                 + "</script></body></html>";
     }
 }

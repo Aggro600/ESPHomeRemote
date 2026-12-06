@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Fenster-Animation des Kamera-Overlays (Camera.java, WindowManager.LayoutParams.windowAnimations) -->
+    <style name="KameraFenster">
+        <item name="android:windowEnterAnimation">@anim/kamera_rein</item>
+        <item name="android:windowExitAnimation">@anim/kamera_raus</item>
+    </style>
+    <!-- Menues (Menue.java, WebMenue.java): aus der Mitte wachsen / schrumpfen -->
+    <style name="MenueFenster">
+        <item name="android:windowEnterAnimation">@anim/menue_rein</item>
+        <item name="android:windowExitAnimation">@anim/menue_raus</item>
+    </style>
+</resources>

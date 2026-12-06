@@ -35,7 +35,10 @@ public class AccessibilityHelper extends AccessibilityService {
     };
     // Kamera als Overlay (2026-11-01, Kamera.java): am broadcast -a de.esphomeremote.streamer.CAMERA ...
     private final BroadcastReceiver kamera = new BroadcastReceiver() {
-        @Override public void onReceive(Context c, Intent i) { Camera.befehl(AccessibilityHelper.this, i); }
+        @Override public void onReceive(Context c, Intent i) {
+            if (Hinweis.AKTION.equals(i.getAction())) Hinweis.befehl(AccessibilityHelper.this, i);   // Hinweis-Banner (1.23)
+            else Camera.befehl(AccessibilityHelper.this, i);
+        }
     };
 
     // Popup-Menue aus Home Assistant (1.16, Menue.java)
@@ -47,6 +50,7 @@ public class AccessibilityHelper extends AccessibilityService {
     protected void onServiceConnected() {
         IntentFilter f = new IntentFilter(CURSOR);
         IntentFilter fk = new IntentFilter(Camera.AKTION);
+        fk.addAction(Hinweis.AKTION);
         IntentFilter fm = new IntentFilter(Menue.AKTION);
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(cursor, f, Context.RECEIVER_EXPORTED);

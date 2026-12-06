@@ -192,6 +192,10 @@
         "toggle": {
           "name": "Toggle",
           "description": "If a camera is already showing on this TV, hide it instead (one key for on/off)."
+        },
+        "doorbell": {
+          "name": "Doorbell",
+          "description": "Optional – highlight the popup as a doorbell ring (pulsing blue frame and a bell, Streamer app 1.23+)."
         }
       }
     },
@@ -292,6 +296,44 @@
         "queue": {
           "name": "Play next",
           "description": "Add to SmartTube's playback queue instead of playing now (SmartTube 32.80+; plays right away if nothing is playing)"
+        }
+      }
+    },
+    "tv_notice": {
+      "name": "TV notice",
+      "description": "Shows a small banner that slides in at the top of the TV (Streamer app 1.23+) – e.g. \"Washing machine done\".",
+      "fields": {
+        "tv": {
+          "name": "TV",
+          "description": "TV name from the Configurator (Functions › Camera on the TV). Empty = the first, \"target\" = the selected camera target, \"all\" = every TV with the Streamer app."
+        },
+        "title": {
+          "name": "Title",
+          "description": "Bold first line."
+        },
+        "message": {
+          "name": "Message",
+          "description": "Optional – up to three lines below."
+        },
+        "icon": {
+          "name": "Icon",
+          "description": "Optional – Material Design icon, e.g. mdi:washing-machine."
+        },
+        "color": {
+          "name": "Color",
+          "description": "Color of the icon circle. Default: blue like the remote."
+        },
+        "image": {
+          "name": "Image",
+          "description": "Optional – picture on the right: a URL or a camera (camera.xyz) for its current snapshot."
+        },
+        "seconds": {
+          "name": "Display time",
+          "description": "Slides out again after this many seconds (default 6)."
+        },
+        "position": {
+          "name": "Position",
+          "description": "Top right, top center or top left."
         }
       }
     }

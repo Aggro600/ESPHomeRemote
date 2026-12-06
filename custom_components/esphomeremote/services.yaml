@@ -211,6 +211,12 @@ camera_tv:
       required: false
       selector:
         boolean:
+    doorbell:
+      name: Doorbell
+      description: Optional – highlight the popup as a doorbell ring (pulsing blue frame and a bell, Streamer app 1.23+).
+      required: false
+      selector:
+        boolean:
 
 camera_size:
   name: Kamera-Größe auf dem Fernseher
@@ -361,3 +367,63 @@ showtime:
       default: false
       selector:
         boolean:
+
+tv_notice:
+  name: TV notice
+  description: Shows a small banner that slides in at the top of the TV (Streamer app 1.23+) – e.g. "Washing machine done".
+  fields:
+    tv:
+      name: TV
+      description: TV name from the Configurator (Functions › Camera on the TV). Empty = the first, "target" = the selected camera target, "all" = every TV with the Streamer app.
+      required: false
+      example: Wohnzimmer
+      selector:
+        text:
+    title:
+      name: Title
+      required: true
+      example: Washing machine done
+      selector:
+        text:
+    message:
+      name: Message
+      required: false
+      example: Please empty it
+      selector:
+        text:
+          multiline: true
+    icon:
+      name: Icon
+      required: false
+      example: mdi:washing-machine
+      selector:
+        icon:
+    color:
+      name: Color
+      description: Color of the icon circle. Default blue like the remote.
+      required: false
+      selector:
+        color_rgb:
+    image:
+      name: Image
+      description: Optional – picture on the right, a URL or a camera entity (camera.xyz) for its current snapshot.
+      required: false
+      selector:
+        text:
+    seconds:
+      name: Display time
+      description: Slides out again after this many seconds (default 6).
+      required: false
+      default: 6
+      selector:
+        number:
+          min: 2
+          max: 120
+          unit_of_measurement: s
+    position:
+      name: Position
+      required: false
+      default: top-right
+      selector:
+        select:
+          options: [top-right, top, top-left]

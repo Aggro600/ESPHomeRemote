@@ -192,6 +192,10 @@
         "toggle": {
           "name": "Umschalten",
           "description": "Läuft auf diesem Fernseher schon eine Kamera, wird sie stattdessen ausgeblendet (eine Taste für an/aus)."
+        },
+        "doorbell": {
+          "name": "Klingel",
+          "description": "Optional – Pop-up als Klingeln hervorheben (blau pulsierender Rahmen und Glocke, Streamer-App 1.23+)."
         }
       }
     },
@@ -292,6 +296,44 @@
         "queue": {
           "name": "Als nächstes abspielen",
           "description": "In SmartTubes Warteschlange „Als nächstes abspielen“ legen statt sofort abspielen (SmartTube ab 32.80; läuft nichts, startet es sofort)"
+        }
+      }
+    },
+    "tv_notice": {
+      "name": "Hinweis auf dem Fernseher",
+      "description": "Zeigt oben auf dem Fernseher einen kleinen Hinweis, der hereingleitet (Streamer-App ab 1.23) – z. B. „Waschmaschine fertig“.",
+      "fields": {
+        "tv": {
+          "name": "Fernseher",
+          "description": "Name des Fernsehers aus dem Konfigurator (Funktionen › Kamera auf dem Fernseher). Leer = der erste, \"target\" = das gewählte Kamera-Ziel, \"all\" = alle Fernseher mit Streamer-App."
+        },
+        "title": {
+          "name": "Titel",
+          "description": "Fett gedruckte erste Zeile."
+        },
+        "message": {
+          "name": "Text",
+          "description": "Optional – bis zu drei Zeilen darunter."
+        },
+        "icon": {
+          "name": "Symbol",
+          "description": "Optional – Material-Design-Symbol, z. B. mdi:washing-machine."
+        },
+        "color": {
+          "name": "Farbe",
+          "description": "Farbe des Symbol-Kreises. Standard: Blau wie die Remote."
+        },
+        "image": {
+          "name": "Bild",
+          "description": "Optional – Bild rechts: eine Adresse oder eine Kamera (camera.xyz) für ihr aktuelles Standbild."
+        },
+        "seconds": {
+          "name": "Anzeigedauer",
+          "description": "Gleitet nach so vielen Sekunden wieder hinaus (Standard 6)."
+        },
+        "position": {
+          "name": "Lage",
+          "description": "Oben rechts, oben mittig oder oben links."
         }
       }
     }

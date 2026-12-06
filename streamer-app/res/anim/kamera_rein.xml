@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kamera-Fenster gleitet von rechts herein (2026-12-05, Nutzer: "von rechts reinsliden ... so wie bei Apple TV") -->
+<set xmlns:android="http://schemas.android.com/apk/res/android" android:shareInterpolator="false">
+    <translate android:fromXDelta="100%p" android:toXDelta="0" android:duration="900"
+        android:interpolator="@android:interpolator/decelerate_cubic" />
+</set>

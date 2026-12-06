@@ -1,5 +1,29 @@
 # What's new · Was ist neu
 
+## 2026.12.6.1 (2026-12-06)
+
+Camera popup on the streamer: slides in from the right (like Apple TV) and back out; when the camera or size changes the window glides to its new place, the picture appears instantly as a snapshot and fades into the video.
+Doorbell popup: new `doorbell` option for `camera_tv` - blue pulsing frame and bell icon next to the camera name.
+On touch devices the camera popup can be swiped away to the right.
+TV popup menu: opens from the center (grows) and shrinks when closing; gliding focus ring, page changes slide.
+Menu: camera tiles show a preview picture (refreshed every 8 s), media tiles the cover of the current track.
+Menu: optional frosted-glass background (can be switched off, only on devices that support blur).
+New service `tv_notice`: notification banner on the TV with title, text, icon, color, optional camera picture, duration and position.
+- Streamer app 1.23
+
+<details><summary>Deutsch</summary>
+
+Kamera-Popup auf dem Streamer: gleitet von rechts herein (wie bei Apple TV) und wieder hinaus; beim Wechsel der Kamera oder Größe gleitet das Fenster an die neue Stelle, das Bild erscheint sofort als Standbild und blendet in das Video über.
+Klingel-Popup: neuer Schalter `doorbell` bei `camera_tv` - blau pulsierender Rahmen und Glocken-Symbol neben dem Kameranamen.
+Auf Touch-Geräten lässt sich das Kamera-Popup nach rechts wegwischen.
+Popup-Menü auf dem Fernseher: öffnet sich aus der Mitte (wächst auf) und schrumpft beim Schließen; gleitender Fokusrahmen, Seitenwechsel mit Schiebe-Animation.
+Menü: Kamera-Kacheln zeigen ein Vorschaubild (alle 8 s neu), Medien-Kacheln das Cover des laufenden Titels.
+Menü: optionaler Milchglas-Hintergrund (abschaltbar, nur auf Geräten mit Unschärfe-Unterstützung).
+Neuer Dienst `tv_notice`: Hinweis-Banner auf dem Fernseher mit Titel, Text, Symbol, Farbe, optionalem Kamerabild, Dauer und Position.
+- Streamer-App 1.23
+
+</details>
+
 ## 2026.12.4.1 (2026-12-04)
 
 Voice search: the remote now packs ADPCM audio in the order Google expects (high nibble first) - recognition is much better.

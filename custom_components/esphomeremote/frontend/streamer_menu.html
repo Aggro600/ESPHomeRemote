@@ -20,8 +20,14 @@
   #raster { display: grid; grid-template-columns: repeat(6, 1fr); grid-auto-rows: var(--zeile); gap: 1.4vh;
     position: relative; padding: 1.6vh 3vh 3vh; scroll-padding: 1.6vh 0 3vh; overflow-y: auto; flex: 1; min-height: 0; scroll-behavior: smooth; }
   .k { background: var(--karte); border-radius: 2vh; padding: 1.4vh 1.8vh; display: flex; flex-direction: column;
-    justify-content: center; gap: 0.6vh; min-width: 0; border: 0.4vh solid transparent; transition: transform .08s; }
-  .k.f { border-color: var(--akzent); background: var(--karte2); transform: scale(1.02); }
+    justify-content: center; gap: 0.6vh; min-width: 0; border: 0.4vh solid transparent;
+    transition: transform .28s cubic-bezier(.2, .8, .2, 1), background-color .28s; }
+  .k.f { background: var(--karte2); transform: scale(1.03); }
+  /* Auswahlrahmen gleitet von Kachel zu Kachel (2026-12-06) statt zu springen */
+  #ring { position: absolute; z-index: 2; pointer-events: none; border: 0.4vh solid var(--akzent); border-radius: 2vh;
+    box-shadow: 0 0 1.8vh rgba(3, 169, 244, .35); transform: scale(1.03); opacity: 0;
+    transition: left .28s cubic-bezier(.2, .8, .2, 1), top .28s cubic-bezier(.2, .8, .2, 1),
+      width .28s cubic-bezier(.2, .8, .2, 1), height .28s cubic-bezier(.2, .8, .2, 1), opacity .2s; }
   .k.text { background: transparent; padding-left: 0.4vh; justify-content: flex-end; color: var(--text2); font-size: 2.6vh; }
   .k .z { display: flex; align-items: center; gap: 1.2vh; min-width: 0; }
   .k .mdi { font-size: 4vh; line-height: 1; }
@@ -34,11 +40,26 @@
   .balken { height: 0.8vh; border-radius: 0.4vh; background: #444; overflow: hidden; }
   .balken i { display: block; height: 100%; background: var(--akzent); }
   #frage { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0, 0, 0, .6); }
-  #frage .box { background: var(--karte); border-radius: 2.4vh; padding: 3vh 4vh; min-width: 40vh; text-align: center; }
+  #frage .box { background: var(--karte); border-radius: 2.4vh; padding: 3vh 4vh; min-width: 40vh; text-align: center;
+    animation: auf .3s cubic-bezier(.2, .8, .2, 1.2); }
+  @keyframes auf { from { transform: scale(.7); opacity: 0; } to { transform: none; opacity: 1; } }
   #frage .t { font-size: 3vh; margin-bottom: 2.4vh; }
   #frage .b { display: flex; gap: 2vh; justify-content: center; }
-  #frage .b div { padding: 1.4vh 4vh; border-radius: 1.6vh; background: var(--karte2); font-size: 2.8vh; border: 0.4vh solid transparent; }
+  #frage .b div { padding: 1.4vh 4vh; border-radius: 1.6vh; background: var(--karte2); font-size: 2.8vh; border: 0.4vh solid transparent;
+    transition: border-color .2s, transform .2s; }
+  #frage .b div.f { transform: scale(1.05); }
   #frage .b div.f { border-color: var(--akzent); }
+  /* Milchglas (2026-12-06): die App zeichnet das Bild dahinter weich (?glas=1), das Menue wird durchscheinend */
+  html.glas { background: transparent; }
+  html.glas body { background: rgba(18, 18, 20, .55); }
+  html.glas .k { background-color: rgba(42, 42, 46, .72); }
+  html.glas .k.f { background-color: rgba(60, 60, 66, .85); }
+  html.glas .k.text { background: transparent; }
+  /* Vorschau (2026-12-06): Kamera-Kacheln mit Standbild, Musik mit Cover */
+  .k.vorschau { background-size: cover; background-position: center; text-shadow: 0 1px 3px #000; justify-content: flex-end; }
+  .k.vorschau .mdi { color: #fff; }
+  .k .cv { width: 5.6vh; height: 5.6vh; border-radius: 0.8vh; object-fit: cover; flex: none; box-shadow: 0 0.3vh 1vh #0008; }
+  .k.gross .cv { width: 9vh; height: 9vh; }
   #meldung { position: fixed; bottom: 2vh; left: 50%; transform: translateX(-50%); background: #333; padding: 1vh 2.4vh;
     border-radius: 1.4vh; font-size: 2.4vh; opacity: 0; transition: opacity .3s; }
 </style>
@@ -89,7 +110,7 @@ function fokusbar(it) { return !["text", "sensor", "mtitel", "widget"].includes(
 
 function inhalt(it) {
   const s = zs(it.entity), st = s?.s, a = s?.a || {};
-  let icon = it.icon || ICON[it.t] || "circle-outline", wert = "", an = false, balken = null;
+  let icon = it.icon || ICON[it.t] || "circle-outline", wert = "", an = false, balken = null, bild = "";
   switch (it.t) {
     case "toggle": case "light":
       an = st === "on";
@@ -108,19 +129,20 @@ function inhalt(it) {
       break;
     case "mtaste": { const m = MT[it.fn || "play_pause"] || MT.play_pause; if (!it.icon) icon = m[0]; if (!it.label) it._l = m[1]; break; }
     case "vpreset": wert = (it.wert ?? 0) + " %"; if (!it.label) it._l = T("Volume"); break;
-    case "mtitel": wert = a.media_artist || ""; it._l = a.media_title || name(it) || T("Nothing playing"); icon = it.icon || "music"; break;
+    case "mtitel": wert = a.media_artist || ""; it._l = a.media_title || name(it) || T("Nothing playing"); icon = it.icon || "music";
+      if (a.entity_picture && st !== "off" && st !== "idle") bild = a.entity_picture; break;
     case "widget": icon = "clock-outline"; it._l = new Date().toLocaleTimeString(SPRACHE, { hour: "2-digit", minute: "2-digit" }); break;
     case "camera": if (!it.label) it._l = (it.src || it.entity || T("Camera")).replace(/^camera\./, ""); break;
   }
   if (wert === "unavailable" || wert === "unknown") wert = T(wert);
-  return { icon, wert, an, balken, label: it._l || name(it) };
+  return { icon, wert, an, balken, bild, label: it._l || name(it) };
 }
 
 let elemente = [];   // [{d, it}] aller sichtbaren Kacheln der Seite
 function kachelHtml(it) {
   const c = inhalt(it);
   return { an: c.an, html: it.t === "text" ? esc(it.label || "") :
-    `<div class="z"><span class="mdi mdi-${esc(c.icon)}"></span><span class="l">${esc(c.label)}</span></div>` +
+    `<div class="z">${c.bild ? `<img class="cv" src="${esc(c.bild)}">` : `<span class="mdi mdi-${esc(c.icon)}"></span>`}<span class="l">${esc(c.label)}</span></div>` +
     (c.wert ? `<div class="w">${esc(c.wert)}</div>` : "") +
     (c.balken != null ? `<div class="balken"><i style="width:${Math.max(0, Math.min(100, c.balken))}%"></i></div>` : "") };
 }
@@ -140,18 +162,44 @@ function zeichnen() {
     d.style.gridColumn = (it.x != null && !seite.flow ? `${it.x + 1} / ` : "") + `span ${Math.min(6, it.w || 6)}`;
     d.style.gridRow = (it.y != null && !seite.flow ? `${it.y + 1} / ` : "") + `span ${it.h || 1}`;
     d.innerHTML = c.html; d._html = c.html;
+    if (it.t === "camera" && kameraVon(it)) { d.classList.add("vorschau"); d._kam = kameraVon(it); vorschau(d); }
     r.appendChild(d);
     elemente.push({ d, it });
     if (fokusbar(it)) kacheln.push({ d, it, i });
   });
   if (fokus >= kacheln.length) fokus = Math.max(0, kacheln.length - 1);
+  ring = document.createElement("div");
+  ring.id = "ring";
+  r.appendChild(ring);
+  ringNeu = true;
   zeile();
   markieren();
 }
 
+let ring = null, ringNeu = true;
+// Kamera-Vorschau: Standbild als Hintergrund der Kachel, alle 8 s neu (erst geladen, dann getauscht - kein Flackern)
+function kameraVon(it) { const e = String(it.entity || it.src || ""); return e ? (e.startsWith("camera.") ? e : "camera." + e) : ""; }
+function vorschau(d) {
+  const b = new Image();
+  b.onload = () => { d.style.backgroundImage = `linear-gradient(rgba(0,0,0,.05), rgba(0,0,0,.7)), url("${b.src}")`; };
+  b.src = "bild?kamera=" + encodeURIComponent(d._kam) + "&t=" + Date.now();
+}
+setInterval(() => elemente.forEach((e) => e.d._kam && document.body.contains(e.d) && vorschau(e.d)), 8000);
+if (new URLSearchParams(location.search).get("glas")) document.documentElement.classList.add("glas");
+
 function markieren() {
   kacheln.forEach((k, j) => k.d.classList.toggle("f", j === fokus));
-  sichtbarMachen(kacheln[fokus]?.d);
+  const d = kacheln[fokus]?.d;
+  if (ring) {
+    if (!d) ring.style.opacity = 0;
+    else {
+      if (ringNeu) ring.style.transition = "none";   // neue Seite: Rahmen sofort an die Kachel, erst danach gleiten
+      Object.assign(ring.style, { left: d.offsetLeft + "px", top: d.offsetTop + "px", width: d.offsetWidth + "px",
+        height: d.offsetHeight + "px", opacity: 1 });
+      if (ringNeu) { void ring.offsetWidth; ring.style.transition = ""; ringNeu = false; }
+    }
+  }
+  sichtbarMachen(d);
 }
 
 // Markierte Kachel ganz ins Bild holen (mit Luft fuer Rahmen und Vergroesserung), ohne unnoetig zu scrollen
@@ -175,9 +223,16 @@ function zeigeSeite(id, zurueck) {
   const p = MENU.pages.find((x) => x.id === id);
   if (!p) return;
   if (!zurueck && seite) stapel.push({ id: seite.id, fokus });
+  const vorher = seite;
   seite = p;
   fokus = 0;
   zeichnen();
+  // Unterseite schiebt sich von rechts herein, zurueck von links (2026-12-06)
+  if (vorher && vorher.id !== p.id) {
+    const x = (zurueck ? -8 : 8) + "vh", e = { duration: 320, easing: "cubic-bezier(.2, .8, .2, 1)" };
+    document.getElementById("raster").animate([{ transform: `translateX(${x})`, opacity: 0 }, { transform: "none", opacity: 1 }], e);
+    document.getElementById("titel").animate([{ transform: `translateX(${x})`, opacity: 0 }, { transform: "none", opacity: 1 }], e);
+  }
 }
 
 // Naechste Kachel in der Richtung wie am Fernseher: zuerst die naechste Reihe (bzw. Spalte) - Abstand der Kanten -,

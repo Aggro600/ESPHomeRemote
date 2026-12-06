@@ -85,7 +85,7 @@ def validieren(d: dict) -> dict:
     dp = d.get("doppelt") if isinstance(d.get("doppelt"), dict) else {}
     doppelt = {"aktion": dp.get("aktion") if dp.get("aktion") in ("none", "camera_size") else "none"}
     return {"an": bool(d.get("an")), "taste": taste, "groesse": groesse, "position": pos, "dauer": dauer, "halten": halten,
-            "doppelt": doppelt,
+            "doppelt": doppelt, "unschaerfe": d.get("unschaerfe", True) is not False,   # Milchglas (2026-12-06, App 1.23)
             "menu": {"start": start, "pages": sauber or STANDARD["menu"]["pages"]}}
 
 
@@ -110,6 +110,7 @@ async def anwenden(hass: HomeAssistant, sid: str) -> None:
     befehl = (f"settings put global esphomeremote_menue_url '{u}'; settings put global esphomeremote_menue_taste '{taste}'; "
               f"settings put global esphomeremote_menue_groesse {d['groesse']}; "
               f"settings put global esphomeremote_menue_position {d['position']}; "
+              f"settings put global esphomeremote_menue_unschaerfe {1 if d.get('unschaerfe', True) else 0}; "
               f"settings put global esphomeremote_menue_doppelt {1 if d['an'] and (d.get('doppelt') or {}).get('aktion', 'none') != 'none' else 0}; "
               "pm grant de.esphomeremote.streamer android.permission.READ_LOGS 2>/dev/null")
     await st.adb(befehl)
@@ -213,7 +214,7 @@ def _entitaeten(menu: dict) -> set[str]:
 
 
 ATTR = ("friendly_name", "brightness", "current_position", "options", "unit_of_measurement", "media_title",
-        "media_artist", "volume_level", "is_volume_muted", "min", "max", "step", "temperature", "icon")
+        "media_artist", "volume_level", "is_volume_muted", "min", "max", "step", "temperature", "icon", "entity_picture")
 
 
 class StreamerMenueView(HomeAssistantView):
@@ -242,6 +243,19 @@ class StreamerMenueView(HomeAssistantView):
                 if st is not None:
                     zust[e] = {"s": st.state, "a": {k: st.attributes[k] for k in ATTR if k in st.attributes}}
             return web.json_response({"menu": d["menu"], "zustaende": zust, "dauer": d.get("dauer", 45)})
+        if art == "bild":   # Vorschau der Kamera-Kacheln (2026-12-06) - nur Kameras, die im Menue stehen
+            e = request.query.get("kamera", "")
+            erlaubt = {_kamera(it) for p in daten(self.kd, sid)["menu"].get("pages", []) for it in p.get("items", [])
+                       if it.get("t") == "camera"}
+            if not e.startswith("camera.") or e not in erlaubt:
+                return web.Response(status=404)
+            from homeassistant.components.camera import async_get_image
+
+            try:
+                b = await async_get_image(self.hass, e, timeout=8, width=480)
+            except Exception as err:  # noqa: BLE001
+                return web.Response(status=503, text=str(err))
+            return web.Response(body=b.content, content_type=b.content_type or "image/jpeg", headers={"Cache-Control": "no-store"})
         return web.Response(status=404)
 
     async def post(self, request: web.Request, geheim: str, sid: str, art: str) -> web.Response:

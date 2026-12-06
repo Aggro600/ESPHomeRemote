@@ -68,11 +68,15 @@ final class WebMenue {
             int gx = pos.contains("links") ? Gravity.START : pos.contains("rechts") ? Gravity.END : Gravity.CENTER_HORIZONTAL;
             int gy = pos.contains("oben") ? Gravity.TOP : pos.contains("unten") ? Gravity.BOTTOM : Gravity.CENTER_VERTICAL;
             p.gravity = gx | gy;
+            // Aus der Mitte wachsen / beim Schliessen schrumpfen (2026-12-06), das System animiert das Fenster
+            final int anim = s.getResources().getIdentifier("MenueFenster", "style", s.getPackageName());
+            if (anim != 0) p.windowAnimations = anim;
+            final boolean glas = glas(s, p);
             if (!voll && gx != Gravity.CENTER_HORIZONTAL) p.x = Math.round(24 * dp);
             if (!voll && gy != Gravity.CENTER_VERTICAL) p.y = Math.round(24 * dp);
             rahmen = new FrameLayout(s);
             GradientDrawable bg = new GradientDrawable();
-            bg.setColor(0xF0121214);
+            bg.setColor(glas ? 0x00000000 : 0xF0121214);   // Milchglas: die Seite selbst ist halb durchsichtig
             bg.setCornerRadius(voll ? 0 : 18 * dp);
             if (!voll) bg.setStroke(Math.max(1, Math.round(1.2f * dp)), 0x80FFFFFF);
             rahmen.setBackground(bg);
@@ -92,12 +96,28 @@ final class WebMenue {
             }, "App");
             rahmen.addView(web, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
             ((WindowManager) s.getSystemService(Context.WINDOW_SERVICE)).addView(rahmen, p);
-            web.loadUrl(u);
+            web.loadUrl(glas ? u + (u.contains("?") ? "&" : "?") + "glas=1" : u);
             Log.i(State.TAG, "Menue offen (" + groesse + " %, " + pos + ")");
         } catch (Exception e) {
             Log.w(State.TAG, "Menue nicht anzeigbar: " + e);
             rahmen = null;
             web = null;
+        }
+    }
+
+    // Milchglas (2026-12-06, abschaltbar im Konfigurator: esphomeremote_menue_unschaerfe = 0): das Bild hinter dem Menue
+    // wird weichgezeichnet (FLAG_BLUR_BEHIND, Android 12+). Nur wenn das Geraet Fenster-Unschaerfe kann - sonst false und
+    // das Menue bleibt wie bisher dunkel.
+    static boolean glas(Context c, WindowManager.LayoutParams p) {
+        if ("0".equals(Settings.Global.getString(c.getContentResolver(), "esphomeremote_menue_unschaerfe"))) return false;
+        if (android.os.Build.VERSION.SDK_INT < 31) return false;
+        try {
+            if (!((WindowManager) c.getSystemService(Context.WINDOW_SERVICE)).isCrossWindowBlurEnabled()) return false;
+            p.flags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
+            p.setBlurBehindRadius(Math.round(24 * c.getResources().getDisplayMetrics().density));
+            return true;
+        } catch (Throwable t) {
+            return false;
         }
     }
 

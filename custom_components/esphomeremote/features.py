@@ -97,7 +97,7 @@ class Funktionen:
         h = self.hass
         for name, f in (("camera_tv", self._dienst_kamera), ("camera_size", self._dienst_groesse),
                         ("camera_position", self._dienst_position), ("camera_target", self._dienst_ziel),
-                        ("restart", self._dienst_neustart)):
+                        ("restart", self._dienst_neustart), ("tv_notice", self._dienst_hinweis)):
             h.services.async_register(DOMAIN, name, f, schema=schema_with_aliases(name))
         for e in E_ALT:
             h.states.async_remove(e)
@@ -402,7 +402,49 @@ class Funktionen:
             basis += f"/t/{tid or '_'}"
         await st.adb(f"{b} --es aktion zeigen --es kamera {kam} --es name '{name}' --es basis {basis}"
                      f" --es groesse '{k['groesse']}' --es position {k['position']} --ei sekunden {int(k['sekunden'])}"
-                     f" --ez schliessen {'true' if k.get('schliessen', True) else 'false'}")
+                     f" --ez schliessen {'true' if k.get('schliessen', True) else 'false'}"
+                     f" --ez klingel {'true' if k.get('klingel') else 'false'}")
+
+    async def _dienst_hinweis(self, call) -> None:
+        """Hinweis-Banner auf dem Fernseher (2026-12-06, Streamer-App 1.23+): gleitet oben herein, Symbol + Farbe.
+        tv: Name/Kennung, leer = der erste, "target" = Kamera-Ziel, "all" = alle Fernseher mit Streamer-App."""
+        import base64
+        import json
+
+        from .tv_camera import basis_url
+
+        wahl = str(call.data.get("tv") or "").strip()
+        if wahl.lower() in ("all", "alle"):
+            ziele = [(tid, k) for tid, k in self._tvs() if k["weg"] == "app" and self._kamera_bereit(k)]
+        else:
+            t = self._tv(wahl)
+            ziele = [t] if t is not None else []
+        if not ziele:
+            _LOGGER.warning("Hinweis auf dem TV: kein Fernseher '%s' (Konfigurator > Funktionen)", wahl)
+            return
+        basis = basis_url(self.hass, self.kd.basis())
+        ursprung = basis[: basis.index("/api/") + 1] if "/api/" in basis else basis
+        farbe = call.data.get("color") or "#3B82F6"
+        if isinstance(farbe, (list, tuple)) and len(farbe) == 3:
+            farbe = "#%02X%02X%02X" % tuple(max(0, min(255, int(v))) for v in farbe)
+        bild = str(call.data.get("image") or "").strip()
+        if bild.startswith("camera."):
+            bild = f"{basis}/bild?kamera={bild}"
+        try:
+            sek = max(2, min(120, int(float(call.data.get("seconds") or 6))))
+        except (TypeError, ValueError):
+            sek = 6
+        lage = {"top-left": "links", "top": "mitte", "top-right": "rechts"}.get(str(call.data.get("position") or ""), "rechts")
+        d = {"titel": str(call.data.get("title") or "")[:120], "text": str(call.data.get("message") or "")[:400],
+             "icon": str(call.data.get("icon") or "mdi:bell"), "farbe": str(farbe), "sekunden": sek, "bild": bild,
+             "lage": lage, "basis": ursprung}
+        b64 = base64.b64encode(json.dumps(d, ensure_ascii=False).encode()).decode()
+        for _tid, k in ziele:
+            st = self._app_streamer(k) if k["weg"] == "app" else None
+            if st is None:
+                _LOGGER.warning("Hinweis auf dem TV: '%s' hat keinen Streamer mit der App", k.get("name"))
+                continue
+            await st.adb(f"am broadcast -a de.esphomeremote.streamer.HINWEIS -p de.esphomeremote.streamer --es daten {b64}")
 
     def _kamera_name(self, k: dict, e: str) -> str:
         v = k["kameras"].get(e) or {}
@@ -429,6 +471,8 @@ class Funktionen:
                 ov["sekunden"] = max(0, min(3600, int(float(call.data["seconds"]))))
             except (TypeError, ValueError):
                 pass
+        if call.data.get("doorbell"):   # Klingel-Hinweis (2026-12-06): blauer pulsierender Rahmen + Glocke (App 1.23+)
+            ov["klingel"] = True
         if ov:
             k = {**k, **ov}
         z = self._zst(tid)

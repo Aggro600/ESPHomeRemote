@@ -14,6 +14,8 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowManager;
+import android.view.animation.DecelerateInterpolator;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -41,6 +43,9 @@ final class Menue {
     private static final List<TextView> zeilen = new ArrayList<>();
     private static final List<String> texte = new ArrayList<>();
     private static int wahl;
+    // Markierung als eigene Flaeche hinter den Zeilen, die zur gewaehlten Zeile gleitet (2026-12-06)
+    private static View marke;
+    private static boolean markeDa;
     private static String id = "";
     private static Tasten melder;
     private static final Handler h = new Handler(Looper.getMainLooper());
@@ -95,6 +100,19 @@ final class Menue {
             }
             zeilen.clear();
             texte.clear();
+            FrameLayout liste = new FrameLayout(s);
+            LinearLayout spalte = new LinearLayout(s);
+            spalte.setOrientation(LinearLayout.VERTICAL);
+            marke = new View(s);
+            GradientDrawable mk = new GradientDrawable();
+            mk.setColor(0xFF03A9F4);
+            mk.setCornerRadius(12 * dp);
+            marke.setBackground(mk);
+            marke.setVisibility(View.INVISIBLE);
+            markeDa = false;
+            liste.addView(marke, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, 0));
+            liste.addView(spalte, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT));
+            panel.addView(liste, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
             for (String p : punkte) {
                 if (p.trim().isEmpty()) continue;
                 TextView z = new TextView(s);
@@ -106,7 +124,7 @@ final class Menue {
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT);
                 lp.topMargin = Math.round(4 * dp);
-                panel.addView(z, lp);
+                spalte.addView(z, lp);
                 zeilen.add(z);
                 texte.add(p.trim());
             }
@@ -118,6 +136,10 @@ final class Menue {
                             | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                     android.graphics.PixelFormat.TRANSLUCENT);
             lp.gravity = Gravity.CENTER;
+            // Aus der Mitte wachsen / beim Schliessen schrumpfen (2026-12-06), das System animiert das Fenster
+            final int anim = s.getResources().getIdentifier("MenueFenster", "style", s.getPackageName());
+            if (anim != 0) lp.windowAnimations = anim;
+            if (WebMenue.glas(s, lp)) bg.setColor(0xA61C1C1E);   // Milchglas: Hintergrund durchscheinend
             ((WindowManager) s.getSystemService(Context.WINDOW_SERVICE)).addView(panel, lp);
             h.removeCallbacks(zuR);
             h.postDelayed(zuR, ZU_NACH_MS);
@@ -128,17 +150,25 @@ final class Menue {
     }
 
     private static void markieren(float dp) {
-        for (int i = 0; i < zeilen.size(); i++) {
-            TextView z = zeilen.get(i);
-            if (i == wahl) {
-                GradientDrawable m = new GradientDrawable();
-                m.setColor(0xFF03A9F4);
-                m.setCornerRadius(12 * dp);
-                z.setBackground(m);
-            } else {
-                z.setBackground(null);
-            }
+        final View mk = marke;
+        if (mk == null || zeilen.isEmpty() || wahl >= zeilen.size()) return;
+        final TextView z = zeilen.get(wahl);
+        if (z.getHeight() == 0) {   // noch nicht ausgelegt: nach dem Layout
+            z.post(() -> { if (marke == mk) markieren(dp); });
+            return;
         }
+        if (mk.getLayoutParams().height != z.getHeight()) {
+            mk.getLayoutParams().height = z.getHeight();
+            mk.requestLayout();
+        }
+        mk.animate().cancel();
+        if (!markeDa) {   // erstes Mal: ohne Gleiten an die Startzeile
+            mk.setTranslationY(z.getTop());
+            mk.setVisibility(View.VISIBLE);
+            markeDa = true;
+            return;
+        }
+        mk.animate().translationY(z.getTop()).setDuration(260).setInterpolator(new DecelerateInterpolator(2f)).start();
     }
 
     // true = Taste gehoert dem Menue
@@ -192,6 +222,7 @@ final class Menue {
         h.removeCallbacks(zuR);
         final View p = panel;
         panel = null;
+        marke = null;
         zeilen.clear();
         if (p == null) return;
         try {
