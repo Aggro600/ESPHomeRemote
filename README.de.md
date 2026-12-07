@@ -357,6 +357,8 @@ Fernseher** (Taste, Größe, Lage, Einblenddauer, **Menü bearbeiten**) und **So
   Home Assistant (`esphomeremote.streamer_menu`). Größe 30 % bis ganzer Bildschirm, neun Lagen, Einblenddauer einstellbar.
 - **Kamera auf dem Fernseher** – Bild im Bild über allem, was läuft, auf mehreren Fernsehern, mit Größe, Ecke und
   Einblenddauer – fest im Konfigurator oder je Aufruf (`esphomeremote.camera_tv` mit `size`, `position`, `seconds`).
+- **Hinweise auf dem Fernseher** – ein kleines Banner gleitet oben ins Bild, z. B. „Waschmaschine fertig“, mit
+  Symbol, Farbe und optional Bild oder Kamera-Schnappschuss (`esphomeremote.tv_notice`, Streamer-App 1.23+).
 - **Soundbar per HDMI-CEC** – Soundbar oder AV-Receiver am HDMI-ARC des Fernsehers über den Streamer ein- und
   ausschalten, ohne Infrarot (`switch.…_soundbar`, `esphomeremote.streamer_cec`).
 
@@ -487,6 +489,21 @@ im Konfigurator unter **Funktionen → Kamera auf dem Fernseher** – die Stream
 mehreren Fernsehern, je mit eigener Kameraliste, Größe und Ecke. Aus Automationen: `esphomeremote.camera_tv` mit
 `camera:` (`camera.xyz`, `last`, `next`, `previous`, `off`), optional `size:`, `position:` und `seconds:` nur für diesen
 Aufruf. Dort stellst du auch den TV-Eingang (für Popups wie „Nur wenn TV-Eingang ist nicht HDMI 3“) und den Neustart per ADB ein.
+
+**Hinweis auf dem Fernseher** (Streamer-App 1.23 oder neuer): `esphomeremote.tv_notice` lässt oben ein kleines
+Banner einfahren, das nach `seconds:` (Standard 6) wieder verschwindet. `title:` ist die fette erste Zeile, `message:`
+bis zu drei Zeilen darunter, optional `icon:` (`mdi:…`), `color:` des Symbolkreises, `image:` (URL oder `camera.xyz`
+für deren aktuelles Bild) und `position:` (`top-right`, `top`, `top-left`). `tv:` wählt den Fernseher über seinen
+Namen aus dem Konfigurator – leer = der erste, `target` = das gewählte Kamera-Ziel, `all` = alle Fernseher mit der App.
+
+```yaml
+action: esphomeremote.tv_notice
+data:
+  tv: all
+  title: Waschmaschine fertig
+  message: Wäsche kann aufgehängt werden
+  icon: mdi:washing-machine
+```
 
 **Menü auf dem Fernseher von einer Remote-Taste öffnen:** Aktion `esphomeremote.streamer_menu` mit `streamer: <Name>`
 (optional `command: toggle/open/close`, `page:`, `size:`, `position:`).

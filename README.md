@@ -148,6 +148,8 @@ Android TV streamer – Google TV Streamer, MagentaTV Stick or any other Android
   Assistant (`esphomeremote.streamer_menu`). Size from 30 % to full screen, nine positions, display time adjustable.
 - **Camera on the TV** – picture-in-picture over whatever is playing, on several TVs, with size, corner and display
   time – fixed in the configurator or per call (`esphomeremote.camera_tv` with `size`, `position`, `seconds`).
+- **Notices on the TV** – a small banner slides in at the top, e.g. "Washing machine done", with icon, color and
+  an optional picture or camera snapshot (`esphomeremote.tv_notice`, Streamer app 1.23+).
 - **Soundbar via HDMI-CEC** – turn the soundbar or AV receiver on the TV's HDMI-ARC on and off through the streamer,
   no infrared needed (`switch.…_soundbar`, `esphomeremote.streamer_cec`).
 - **Now playing** – title, cover, position and the on-screen keyboard of every app with a media session.
@@ -500,6 +502,21 @@ an overlay, on one or several TVs, each with its own camera list, size and corne
 `esphomeremote.camera_tv` with `camera:` (`camera.xyz`, `last`, `next`, `previous`, `off`) and optionally `size:`,
 `position:` and `seconds:` for that one call. That is also where you set up the TV input (for popups like "only if
 TV input is not HDMI 3") and restarts via ADB.
+
+**Notice on the TV** (Streamer app 1.23 or newer): `esphomeremote.tv_notice` slides a small banner in at the top of
+the TV and out again after `seconds:` (default 6). `title:` is the bold first line, `message:` up to three lines below,
+optional `icon:` (`mdi:…`), `color:` of the icon circle, `image:` (a URL or `camera.xyz` for its current snapshot) and
+`position:` (`top-right`, `top`, `top-left`). `tv:` picks the TV by its name from the configurator – empty = the first,
+`target` = the selected camera target, `all` = every TV with the app.
+
+```yaml
+action: esphomeremote.tv_notice
+data:
+  tv: all
+  title: Washing machine done
+  message: Time to hang up the laundry
+  icon: mdi:washing-machine
+```
 
 **Open the TV menu from a remote key:** assign the action `esphomeremote.streamer_menu` with `streamer: <name>`
 (optional `command: toggle/open/close`, `page:`, `size:`, `position:`).
