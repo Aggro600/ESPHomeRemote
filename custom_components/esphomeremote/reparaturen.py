@@ -32,7 +32,7 @@ def _ver(s: str) -> tuple[int, ...]:
 @callback
 def beim_start(hass: HomeAssistant) -> None:
     from .firmware import supervisor
-    if not supervisor():
+    if not supervisor(hass):
         ir.async_create_issue(hass, DOMAIN, "no_supervisor", is_fixable=False, is_persistent=False,
                               severity=ir.IssueSeverity.WARNING, translation_key="no_supervisor",
                               translation_placeholders={"ordner": hass.config.path("esphome")},

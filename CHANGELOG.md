@@ -1,5 +1,19 @@
 # What's new · Was ist neu
 
+## 2026.12.7.1 (2026-12-07)
+
+- **Home Assistant 2026.12:** no more "Deprecated use of the Supervisor API token" repair – the ESPHome add-on is queried through Home Assistant's Supervisor client (#10)
+- Firmware: scheduling several remotes at the same time no longer loses one
+- README: notice on the TV (`esphomeremote.tv_notice`)
+
+<details><summary>Deutsch</summary>
+
+- **Home Assistant 2026.12:** keine Reparatur-Meldung „Deprecated use of the Supervisor API token“ mehr – das ESPHome-Add-on wird über den Supervisor-Client von Home Assistant abgefragt (#10)
+- Firmware: mehrere Remotes gleichzeitig vormerken geht nicht mehr verloren
+- README: Hinweis auf dem Fernseher (`esphomeremote.tv_notice`)
+
+</details>
+
 ## 2026.12.6.1 (2026-12-06)
 
 Camera popup on the streamer: slides in from the right (like Apple TV) and back out; when the camera or size changes the window glides to its new place, the picture appears instantly as a snapshot and fades into the video.

@@ -23,6 +23,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import __version__ as HA_VERSION
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.hassio import is_hassio
 
 DOMAIN = "esphomeremote"
 
@@ -87,7 +88,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
         "umgebung": {
             "integration": str(integ.version or ""),
             "home_assistant": HA_VERSION,
-            "supervisor": bool(os.environ.get("SUPERVISOR_TOKEN")),
+            "supervisor": is_hassio(hass),
             "esphome_ordner": await hass.async_add_executor_job(os.path.isdir, esphome_dir),
             "sprache": str(getattr(hass.config, "language", "") or ""),
             "remotes_konfiguriert": len(remotes),
@@ -96,13 +97,9 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
 
     # ESPHome-Add-on (nur mit Supervisor)
     try:
-        from .firmware import ADDON
-        from homeassistant.helpers.aiohttp_client import async_get_clientsession
-        tok = os.environ.get("SUPERVISOR_TOKEN")
-        if tok:
-            s = async_get_clientsession(hass)
-            async with s.get(f"http://supervisor/addons/{ADDON}/info", headers={"Authorization": "Bearer " + tok}) as r:
-                d = (await r.json()).get("data") or {}
+        from .firmware import addon_info
+        if is_hassio(hass):
+            d = await addon_info(hass)
             out["umgebung"]["esphome_addon"] = {"version": d.get("version"), "state": d.get("state")}
     except Exception as err:  # noqa: BLE001
         out["umgebung"]["esphome_addon"] = {"fehler": an.text(err)}

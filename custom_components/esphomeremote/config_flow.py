@@ -10,6 +10,7 @@ import voluptuous as vol
 
 from homeassistant import config_entries
 from homeassistant.core import callback
+from homeassistant.helpers.hassio import is_hassio
 
 DOMAIN = "esphomeremote"
 
@@ -81,7 +82,7 @@ class EsphomeremoteFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if self._async_current_entries() or DOMAIN in self.hass.data:
             return self.async_abort(reason="single_instance_allowed")
         # HA Container/Core (2026-11-12): sagen, was ohne ESPHome-Add-on fehlt, statt spaeter unklar zu scheitern
-        if not os.environ.get("SUPERVISOR_TOKEN") and not getattr(self, "_hinweis_gezeigt", False):
+        if not is_hassio(self.hass) and not getattr(self, "_hinweis_gezeigt", False):
             return await self.async_step_hinweis()
         if not hasattr(self, "_vorhanden"):
             self._pfad = secrets_pfad(self.hass)

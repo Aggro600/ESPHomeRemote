@@ -90,9 +90,18 @@ def kanal_umstellen(neu: str) -> list[str]:
     return geaendert
 
 
-def supervisor() -> bool:
+def supervisor(hass: HomeAssistant) -> bool:
     """Laeuft HA als OS/Supervised (dann gibt es das ESPHome-Add-on, das baut und flasht)?"""
-    return bool(os.environ.get("SUPERVISOR_TOKEN"))
+    from homeassistant.helpers.hassio import is_hassio
+    return is_hassio(hass)
+
+
+async def addon_info(hass: HomeAssistant) -> dict:
+    """Stand des ESPHome-Add-ons ueber den Supervisor-Client von HA (2026-12-07, Issue #10: HA 2026.12 warnt bei
+    eigenen Aufrufen mit SUPERVISOR_TOKEN; ab 2027.6 gehen sie nicht mehr - der Client nutzt den Socket)."""
+    from homeassistant.components.hassio import get_supervisor_client
+    i = await get_supervisor_client(hass).addons.addon_info(ADDON)
+    return {"state": str(getattr(i.state, "value", i.state)), "ingress_port": i.ingress_port, "version": i.version}
 DOCK_BASIS = "templates/dock-base.yaml"
 # Dock-Nachbau (2026-11-01): anderer ESP32 ohne Platine - nur der Kern (Proxy, Bluetooth-Tastatur, Funk der Remote)
 DOCK_KERN = "templates/dock-core.yaml"
@@ -112,14 +121,11 @@ async def _port(hass: HomeAssistant) -> int:
     p = hass.data.get(DOMAIN + "_dashport")
     if p:
         return p
-    tok = os.environ.get("SUPERVISOR_TOKEN")
-    if not tok:
+    if not supervisor(hass):
         raise RuntimeError(_t("Kein Supervisor (Home Assistant Container oder Core): Bauen und Aufspielen aus dem Konfigurator "
                               "brauchen Home Assistant OS oder Supervised mit dem ESPHome-Add-on. Die Gerätedateien liegen in "
                               f"{ESPHOME_DIR} – baue sie mit deinem eigenen ESPHome: esphome run <datei>.yaml"))
-    s = async_get_clientsession(hass)
-    async with s.get(f"http://supervisor/addons/{ADDON}/info", headers={"Authorization": "Bearer " + tok}) as r:
-        d = (await r.json())["data"]
+    d = await addon_info(hass)
     if d.get("state") != "started":
         raise RuntimeError("ESPHome-Add-on laeuft nicht")
     hass.data[DOMAIN + "_dashport"] = d["ingress_port"]
@@ -716,7 +722,11 @@ async def _speicher(hass: HomeAssistant) -> tuple[Store, dict]:
     st = hass.data.get(DOMAIN + "_fwstore")
     if st is None:
         st = hass.data[DOMAIN + "_fwstore"] = Store(hass, 1, DOMAIN + "_firmware")
-    d = await st.async_load() or {}
+    # Ein gemeinsames dict im Speicher (2026-12-07): vorher las jeder Aufruf neu von der Platte - mehrere
+    # Vormerkungen gleichzeitig ueberschrieben sich dann gegenseitig (zuletzt gespeicherte Liste gewann)
+    d = hass.data.get(DOMAIN + "_fwdaten")
+    if d is None:
+        d = hass.data.setdefault(DOMAIN + "_fwdaten", await st.async_load() or {})
     d.setdefault("gesperrt", [])
     d.setdefault("vorgemerkt", [])
     return st, d
