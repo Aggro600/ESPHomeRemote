@@ -127,7 +127,7 @@ input[type="range"] { width: 100%; accent-color: var(--blau); height: 22px; }
 .untertitel small { display: block; color: var(--leise); font-size: 13px; margin-top: 2px; }
 
 /* Farbliste (2026-12-08): Auftragsliste der gewaehlten Farben zum Kopieren */
-.liste-knopf { width: 100%; margin-top: 12px; }
+.liste-knoepfe { margin-top: 12px; }
 .liste {
   width: min(440px, calc(100% - 32px)); max-height: calc(100% - 48px); padding: 0; border: 1px solid var(--rand); border-radius: 20px;
   color: var(--text); background: linear-gradient(180deg, rgba(22, 27, 38, 0.96), rgba(12, 15, 22, 0.97));

@@ -50,8 +50,21 @@ export const TEILE = {
   farbtasten: { name: "Farbtasten", teile: ["remote_taste_rot", "remote_taste_gruen", "remote_taste_gelb", "remote_taste_blau"], farbe: "original",
     original: { remote_taste_rot: "#b3120f", remote_taste_gruen: "#0f8a2e", remote_taste_gelb: "#e8b80c", remote_taste_blau: "#0f4fd6" } },
   aus: { name: "Ein/Aus-Taste", teile: ["remote_taste_aus"], farbe: "#bf140f" },
-  aus_symbol: { name: "Ein/Aus-Symbol", teile: ["remote_taste_aus_symbol"], farbe: "#f2f4f7" },
+  aus_symbol: { name: "Ein/Aus-Symbol", teile: ["remote_taste_aus_symbol"], farbe: "symbole", wie: "symbole" },   // wie die Symbole oder eigene Farbe (2026-12-08)
   dock: { name: "Dock", teile: ["dock_schale", "dock_boden", "dock_taste"], farbe: "#101114", fuzzy: true },   // Boden und Dock-Taste in Dockfarbe (2026-12-08)
+};
+// Standardeinstellung (Knopf "Standard laden", 2026-12-08): Farbe und Fuzzy Skin je Teil. Fehlt ein Teil, gilt seine
+// Grundfarbe aus TEILE.
+export const STANDARD = {
+  rueckseite: { farbe: "#0b0c0e", fuzzy: false },
+  front: { farbe: "#17181b", fuzzy: false },
+  tasten: { farbe: "#101114" },
+  symbole: { farbe: "#f2f4f7" },
+  mikro_symbol: { farbe: "symbole" },
+  farbtasten: { farbe: "original" },
+  aus: { farbe: "#bf140f" },
+  aus_symbol: { farbe: "symbole" },
+  dock: { farbe: "#101114", fuzzy: false },
 };
 export const PALETTE = [
   ["Schwarz", "#101114"], ["Anthrazit", "#2c3038"], ["Grau", "#5d6067"], ["Silber", "#b9bcc2"], ["Weiß", "#eceef1"],

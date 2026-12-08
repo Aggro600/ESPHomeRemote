@@ -1,7 +1,7 @@
 // OpenRemote Rev6 - 3D-Showcase. Einstieg: Szene, Modelle, Display, Andocken, Bedienung.
 import * as THREE from "three";
 import { szeneBauen } from "./scene.js";
-import { modelleLaden, explosionSetzen, TEILE, PALETTE, farbeSetzen, fuzzySetzen } from "./models.js";
+import { modelleLaden, explosionSetzen, TEILE, PALETTE, STANDARD, farbeSetzen, fuzzySetzen } from "./models.js";
 import { Display, schriftenLaden } from "./display.js";
 import { Docking } from "./docking.js";
 import { Kamera } from "./camera.js";
@@ -167,6 +167,16 @@ async function start() {
     if (!liste.open) liste.showModal();
   };
   $("listeKnopf").onclick = listeZeigen;
+  // Standardeinstellung laden (2026-12-08): erst die Grundteile, dann die "wie"-Teile, damit sie die neue Farbe uebernehmen
+  $("standardKnopf").onclick = () => {
+    const reihe = Object.keys(TEILE).sort((a, b) => (TEILE[a].wie ? 1 : 0) - (TEILE[b].wie ? 1 : 0));
+    for (const k of reihe) {
+      const st = STANDARD[k] || {};
+      farbe(k, st.farbe || TEILE[k].farbe);
+      if (TEILE[k].fuzzy) fuzzy(k, !!st.fuzzy);
+    }
+    merken();
+  };
   $("listeZu").onclick = $("listeSchliessen").onclick = () => liste.close();
   liste.addEventListener("click", (e) => { if (e.target === liste) liste.close(); });   // Klick neben die Karte
   $("listeText").addEventListener("focus", (e) => e.target.select());   // ein Klick markiert alles   // Klick neben die Karte
