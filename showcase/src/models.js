@@ -55,16 +55,16 @@ export const TEILE = {
 };
 // Standardeinstellung (Knopf "Standard laden", 2026-12-08): Farbe und Fuzzy Skin je Teil. Fehlt ein Teil, gilt seine
 // Grundfarbe aus TEILE.
-export const STANDARD = {
-  rueckseite: { farbe: "#0b0c0e", fuzzy: false },
-  front: { farbe: "#17181b", fuzzy: false },
+export const STANDARD = {   // Nutzer 2026-12-09 (seine Farbliste vom 08.12.)
+  rueckseite: { farbe: "#101114", fuzzy: true },
+  front: { farbe: "#101114", fuzzy: true },
   tasten: { farbe: "#101114" },
-  symbole: { farbe: "#f2f4f7" },
-  mikro_symbol: { farbe: "symbole" },
+  symbole: { farbe: "#eceef1" },
+  mikro_symbol: { farbe: "#a3120f" },
   farbtasten: { farbe: "original" },
-  aus: { farbe: "#bf140f" },
+  aus: { farbe: "#a3120f" },
   aus_symbol: { farbe: "symbole" },
-  dock: { farbe: "#101114", fuzzy: false },
+  dock: { farbe: "#101114", fuzzy: true },
 };
 export const PALETTE = [
   ["Schwarz", "#101114"], ["Anthrazit", "#2c3038"], ["Grau", "#5d6067"], ["Silber", "#b9bcc2"], ["Weiß", "#eceef1"],
