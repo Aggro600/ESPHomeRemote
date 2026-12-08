@@ -42,10 +42,10 @@ const MATERIAL = {
 export const TEILE = {
   rueckseite: { name: "Rückseite", teile: ["remote_gehaeuse"], farbe: "#0b0c0e", fuzzy: true },
   front: { name: "Frontcover", teile: ["remote_abdeckung"], farbe: "#17181b", fuzzy: true },
-  tasten: { name: "Tasten", teile: ["remote_tasten"], farbe: "#101114" },
-  symbole: { name: "Symbole", teile: ["remote_tasten_symbole", "remote_taste_mikro_symbol"], farbe: "#f2f4f7" },
-  // Mikrofon-Taste (2026-12-08): wie die Tasten ("tasten", folgt deren Farbe) oder eigene Farbe
-  mikro: { name: "Mikrofon-Taste", teile: ["remote_taste_mikro"], farbe: "tasten", wie: "tasten" },
+  tasten: { name: "Tasten", teile: ["remote_tasten", "remote_taste_mikro"], farbe: "#101114" },
+  symbole: { name: "Symbole", teile: ["remote_tasten_symbole"], farbe: "#f2f4f7" },
+  // Symbol der Mikrofon-Taste (2026-12-08, Nutzer: nur das Symbol, nicht die Taste): wie die Symbole oder eigene Farbe
+  mikro_symbol: { name: "Mikrofon-Symbol", teile: ["remote_taste_mikro_symbol"], farbe: "symbole", wie: "symbole" },
   // Vier Farbtasten (2026-11-06): einheitlich in einer Farbe oder wie gedruckt in Rot/Gruen/Gelb/Blau ("original")
   farbtasten: { name: "Farbtasten", teile: ["remote_taste_rot", "remote_taste_gruen", "remote_taste_gelb", "remote_taste_blau"], farbe: "original",
     original: { remote_taste_rot: "#b3120f", remote_taste_gruen: "#0f8a2e", remote_taste_gelb: "#e8b80c", remote_taste_blau: "#0f4fd6" } },
@@ -187,7 +187,7 @@ export function explosionSetzen(teile, e) {
 
 export function farbeSetzen(teile, teil, hex) {
   const t = TEILE[teil];
-  // "tasten" (Mikrofon-Taste wie die Tasten): aktuelle Farbe des Teils t.wie uebernehmen
+  // "wie" (Mikrofon-Symbol wie die Symbole): aktuelle Farbe des Teils t.wie uebernehmen
   const wie = t.wie && hex === t.wie ? teile[TEILE[t.wie].teile[0]]?.material.color : null;
   for (const n of t.teile) {
     const m = teile[n]?.material;

@@ -95,7 +95,7 @@ async function start() {
       tafel.querySelector(`[data-frei="${k}"]`).value = hex;
       tafel.querySelector(`.farbteil[data-teil="${k}"] .frei`).style.setProperty("--f", hex);
     }
-    // Teile, die "wie" dieses Teil eingefaerbt sind (Mikrofon-Taste wie die Tasten), folgen
+    // Teile, die "wie" dieses Teil eingefaerbt sind (Mikrofon-Symbol wie die Symbole), folgen
     for (const [k2, t2] of Object.entries(TEILE)) if (t2.wie === k && (farbStand[k2]?.farbe || t2.farbe) === k) farbeSetzen(teile, k2, k);
   };
   const fuzzy = (k, an) => {
