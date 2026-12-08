@@ -347,7 +347,10 @@ async function dock() {
   console.log("dock_schale");
   { const roh = stl(S + "Dock Rev6 v51.stl"); const pos = roh.attributes.position.array.slice();
     teile.push({ name: "dock_schale", g: fuzzyMaske(pos, fertig(roh), 1, [], remoteNaehe(5)), material: "dock", farbe: [0.05, 0.055, 0.06], rau: 0.5 }); }
-  add("dock_boden", stl(S + "Dock Base Lid Rev6 v51.stl"), "dock_boden", [0.04, 0.042, 0.045], { rau: 0.65 });
+  // Bodendeckel (2026-12-08): flach gedruckt (Druckrichtung y), Fuzzy Skin an den Aussenwaenden wie die Schale
+  console.log("dock_boden");
+  { const roh = stl(S + "Dock Base Lid Rev6 v51.stl"); const pos = roh.attributes.position.array.slice();
+    teile.push({ name: "dock_boden", g: fuzzyMaske(pos, fertig(roh), 1), material: "dock_boden", farbe: [0.04, 0.042, 0.045], rau: 0.65 }); }
   add("dock_taste", stl(S + "Dock Menu Button Rev6-v47.stl"), "dock_taste", [0.6, 0.62, 0.65], { rau: 0.3, metall: 0.7 });
   // Platine mit Bauteilen: Transformation laut PCB/Dock Rev6/README.md ("Fusion 3D handoff")
   //   dock X = stepX - 100, dock Y = stepZ + 8, dock Z = -stepY - 140

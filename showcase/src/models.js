@@ -6,7 +6,7 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 
 const MM = 0.001;
 // Stand der Modelldateien: bei jedem Neubau (tools/build-models.mjs) aendern, sonst zeigen Browser bis zu 10 min die alten
-const MODELL_STAND = "2026-12-08b";
+const MODELL_STAND = "2026-12-08c";
 
 // Oberflaechen. Die Teile sind 3D-gedruckt; die Farben folgen den Bildern im Hardware-Repository
 // (Gehaeuse schwarz, Abdeckplatte grau, Tasten schwarz mit weissen Symbolen, Dock schwarz). Seit 2026-10-22 ist auch die
@@ -30,7 +30,7 @@ const MATERIAL = {
   platine_led: { color: 0xe8e6da, roughness: 0.3, emissive: 0x6aa8ff, emissiveIntensity: 0 },
   platine_ir: { color: 0x3a3548, roughness: 0.15, transmission: 0, emissive: 0x9b5cff, emissiveIntensity: 0 },
   dock: { color: 0x101114, roughness: 0.45, metalness: 0.1, clearcoat: 0.6, clearcoatRoughness: 0.3 },
-  dock_boden: { color: 0x141518, roughness: 0.7 },
+  dock_boden: { color: 0x101114, roughness: 0.5, metalness: 0.1, clearcoat: 0.4, clearcoatRoughness: 0.35 },   // gedruckt wie die Schale (2026-12-08)
   dock_taste: { color: 0x101114, roughness: 0.45, metalness: 0.1, clearcoat: 0.6, clearcoatRoughness: 0.3 },   // gedruckt wie das Dock (2026-12-08)
   dock_platine_platine: { color: 0x0a0b0d, roughness: 0.42, clearcoat: 0.5, clearcoatRoughness: 0.25 },
   dock_platine_bauteil: { color: 0x1c1d20, roughness: 0.5 },
@@ -51,7 +51,7 @@ export const TEILE = {
     original: { remote_taste_rot: "#b3120f", remote_taste_gruen: "#0f8a2e", remote_taste_gelb: "#e8b80c", remote_taste_blau: "#0f4fd6" } },
   aus: { name: "Ein/Aus-Taste", teile: ["remote_taste_aus"], farbe: "#bf140f" },
   aus_symbol: { name: "Ein/Aus-Symbol", teile: ["remote_taste_aus_symbol"], farbe: "#f2f4f7" },
-  dock: { name: "Dock", teile: ["dock_schale", "dock_taste"], farbe: "#101114", fuzzy: true },   // Dock-Taste in Dockfarbe (2026-12-08)
+  dock: { name: "Dock", teile: ["dock_schale", "dock_boden", "dock_taste"], farbe: "#101114", fuzzy: true },   // Boden und Dock-Taste in Dockfarbe (2026-12-08)
 };
 export const PALETTE = [
   ["Schwarz", "#101114"], ["Anthrazit", "#2c3038"], ["Grau", "#5d6067"], ["Silber", "#b9bcc2"], ["Weiß", "#eceef1"],

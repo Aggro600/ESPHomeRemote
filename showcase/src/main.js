@@ -116,6 +116,71 @@ async function start() {
     if (t.fuzzy) fuzzy(k, !!farbStand[k]?.fuzzy);
   }
 
+  // Farbliste (2026-12-08, Nutzer: "wie eine kleine Bestell- oder Auftragsliste" zum Kopieren)
+  const ORIGINAL_NAMEN = { remote_taste_rot: "Rot", remote_taste_gruen: "Grün", remote_taste_gelb: "Gelb", remote_taste_blau: "Blau" };
+  const farbName = (hex, standard = false) => {   // Palettenname, sonst naechste Palettenfarbe mit "≈" bzw. "Eigene Farbe"
+    const h = hex.toLowerCase(), p = PALETTE.find(([, x]) => x.toLowerCase() === h);
+    if (p) return p[0];
+    const rgb = (x) => [1, 3, 5].map((i) => parseInt(x.slice(i, i + 2), 16));
+    const [r, g, b] = rgb(h);
+    let best = null, d0 = Infinity;
+    for (const [n, x] of PALETTE) { const [r2, g2, b2] = rgb(x); const d = Math.hypot(r - r2, g - g2, b - b2); if (d < d0) { d0 = d; best = n; } }
+    return d0 < 28 || standard ? best : "Eigene Farbe";   // Standardfarbe eines Teils: immer der naechste Name
+  };
+  const GRUPPEN = [["Fernbedienung", ["rueckseite", "front", "tasten", "symbole", "mikro_symbol", "farbtasten", "aus", "aus_symbol"]], ["Dockingstation", ["dock"]]];
+  const eintraege = () => GRUPPEN.map(([g, ks]) => [g, ks.filter((k) => TEILE[k]).map((k) => {
+    const t = TEILE[k], f = farbStand[k]?.farbe || t.farbe;
+    let text, punkte;
+    if (f === "original" && t.original) {
+      punkte = Object.values(t.original);
+      text = "Wie gedruckt: " + t.teile.map((n) => ORIGINAL_NAMEN[n] || n).join(", ");
+    } else if (t.wie && f === t.wie) {
+      const g2 = farbStand[t.wie]?.farbe || TEILE[t.wie].farbe;
+      punkte = [g2];
+      text = `Wie ${TEILE[t.wie].name} (${farbName(g2)})`;
+    } else { punkte = [f]; text = farbName(f, f === t.farbe); }
+    const hex = punkte.length === 1 ? punkte[0].toUpperCase() : "";
+    return { name: t.name, text, hex, punkte, fuzzy: !!(t.fuzzy && farbStand[k]?.fuzzy) };
+  })]);
+  const datum = () => new Date().toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
+  const listeText = () => {
+    const z = [`OpenRemote Rev6 + Dock – Farbauswahl (${datum()})`, ""];
+    for (const [g, es] of eintraege()) {
+      z.push(g);
+      for (const e of es) z.push(`  • ${(e.name + ":").padEnd(18)} ${e.text}${e.hex ? " " + e.hex : ""}${e.fuzzy ? ", Fuzzy Skin" : ""}`);
+      z.push("");
+    }
+    z.push(`Zusammengestellt im 3D-Showcase: ${location.origin}${location.pathname}`);
+    return z.join("\n");
+  };
+  const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const liste = $("liste"), kopieren = $("listeKopieren");
+  const listeZeigen = () => {
+    $("listeDatum").textContent = `Farbauswahl vom ${datum()}`;
+    $("listeInhalt").innerHTML = eintraege().map(([g, es]) => `<div class="liste-gruppe">${esc(g)}</div>` + es.map((e) =>
+      `<div class="liste-zeile"><span>${esc(e.name)}</span><span class="liste-wert"><span>${esc(e.text)}${e.fuzzy ? '<span class="liste-fuzzy">Fuzzy Skin</span>' : ""}` +
+      `${e.hex ? `<small>${esc(e.hex)}</small>` : ""}</span><span class="liste-punkte">${e.punkte.map((h) => `<i class="liste-punkt" style="--f:${esc(h)}"></i>`).join("")}</span></span></div>`).join("")).join("");
+    kopieren.textContent = "Als Text kopieren";
+    if (!liste.open) liste.showModal();
+  };
+  $("listeKnopf").onclick = listeZeigen;
+  $("listeZu").onclick = $("listeSchliessen").onclick = () => liste.close();
+  liste.addEventListener("click", (e) => { if (e.target === liste) liste.close(); });   // Klick neben die Karte
+  kopieren.onclick = async () => {
+    const t = listeText();
+    let ok = false;
+    try { await navigator.clipboard.writeText(t); ok = true; } catch { /* aeltere Browser / ohne HTTPS */ }
+    if (!ok) {
+      const ta = Object.assign(document.createElement("textarea"), { value: t });
+      ta.style.cssText = "position:fixed;opacity:0";
+      liste.append(ta); ta.select();
+      try { ok = document.execCommand("copy"); } catch { ok = false; }
+      ta.remove();
+    }
+    kopieren.textContent = ok ? "✓ Kopiert" : "Kopieren ging nicht";
+    setTimeout(() => { kopieren.textContent = "Als Text kopieren"; }, 2200);
+  };
+
   function zuruecksetzen() {
     tour.stopp();
     andocken(false);
@@ -155,6 +220,7 @@ async function start() {
 
   // Tastatur
   window.addEventListener("keydown", (e) => {
+    if (document.querySelector("dialog[open]")) return;   // Farbliste offen: keine Kurztasten dahinter
     if (e.target.closest("input, textarea") || e.metaKey || e.ctrlKey || e.altKey) return;
     const k = e.key.toUpperCase();
     const ziel = document.querySelector(`[data-taste="${k}"]`);

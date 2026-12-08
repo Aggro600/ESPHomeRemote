@@ -64,6 +64,7 @@
     <section>
       <h2>Farben</h2>
       <div id="farbTafel"></div>
+      <button class="knopf liste-knopf" id="listeKnopf" data-taste="L">Farbliste zum Kopieren</button>
     </section>
     <p class="hinweis">Display antippen: im Dock erscheint die Fernbedienung, nach 20 s wieder das Smart Display – wie in der Firmware.</p>
   </aside>
@@ -75,10 +76,23 @@
     <p id="karteText"></p>
   </article>
   <div class="untertitel" id="untertitel" hidden></div>
+  <dialog class="liste" id="liste" aria-labelledby="listeTitel">
+    <header>
+      <span class="liste-marke">Auftragsliste</span>
+      <h3 id="listeTitel">OpenRemote Rev6 + Dock</h3>
+      <p id="listeDatum"></p>
+      <button class="zu" id="listeZu" aria-label="Schließen">×</button>
+    </header>
+    <div id="listeInhalt"></div>
+    <footer>
+      <button class="knopf" id="listeSchliessen">Schließen</button>
+      <button class="knopf haupt" id="listeKopieren">Als Text kopieren</button>
+    </footer>
+  </dialog>
 
   <footer class="fuss">
     <span>Modelle: <a href="https://github.com/LORDSn1per/OpenRemote-Hardware" target="_blank" rel="noopener">OpenRemote-Hardware</a> (GPL-3.0) · Firmware: <a id="repoLink" href="https://github.com/Aggro600/ESPHomeRemote" target="_blank" rel="noopener">ESPHomeRemote</a></span>
-    <span class="tasten">Maus/Touch: drehen · zoomen · verschieben &nbsp;|&nbsp; Tasten: D E P R A H 1–5</span>
+    <span class="tasten">Maus/Touch: drehen · zoomen · verschieben &nbsp;|&nbsp; Tasten: D E P R A H L 1–5</span>
   </footer>
 
   <div class="laden" id="laden">

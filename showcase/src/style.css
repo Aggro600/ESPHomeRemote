@@ -126,6 +126,33 @@ input[type="range"] { width: 100%; accent-color: var(--blau); height: 22px; }
 }
 .untertitel small { display: block; color: var(--leise); font-size: 13px; margin-top: 2px; }
 
+/* Farbliste (2026-12-08): Auftragsliste der gewaehlten Farben zum Kopieren */
+.liste-knopf { width: 100%; margin-top: 12px; }
+.liste {
+  width: min(440px, calc(100% - 32px)); max-height: calc(100% - 48px); padding: 0; border: 1px solid var(--rand); border-radius: 20px;
+  color: var(--text); background: linear-gradient(180deg, rgba(22, 27, 38, 0.96), rgba(12, 15, 22, 0.97));
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.6); overflow: auto;
+}
+.liste[open] { animation: rein 0.25s ease; }
+.liste::backdrop { background: rgba(4, 6, 10, 0.55); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+.liste header { position: relative; padding: 20px 22px 14px; border-bottom: 1px dashed rgba(255, 255, 255, 0.14); }
+.liste-marke { font-size: 10.5px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: var(--blau2); }
+.liste h3 { margin: 4px 0 2px; font-size: 18px; font-weight: 600; }
+.liste header p { margin: 0; color: var(--leise); font-size: 12.5px; }
+.liste .zu { position: absolute; top: 12px; right: 14px; border: 0; background: none; font-size: 22px; cursor: pointer; color: var(--leise); }
+#listeInhalt { padding: 6px 22px 4px; }
+.liste-gruppe { margin: 12px 0 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--leise); }
+.liste-zeile { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--rand); font-size: 13.5px; }
+.liste-gruppe + .liste-zeile { border-top: 0; }
+.liste-wert { display: flex; align-items: center; gap: 8px; justify-content: flex-end; text-align: right; }
+.liste-wert small { display: block; color: var(--leise); font-size: 11px; font-variant-numeric: tabular-nums; }
+.liste-punkte { display: inline-flex; }
+.liste-punkt { width: 16px; height: 16px; border-radius: 50%; background: var(--f); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25), 0 1px 3px rgba(0, 0, 0, 0.5); }
+.liste-punkt + .liste-punkt { margin-left: -5px; }
+.liste-fuzzy { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 10.5px; color: var(--blau2); border: 1px solid rgba(96, 165, 250, 0.4); }
+.liste footer { display: flex; gap: 8px; padding: 14px 22px 20px; border-top: 1px dashed rgba(255, 255, 255, 0.14); margin-top: 8px; }
+.liste footer .knopf { flex: 1; }
+
 /* Fuss */
 .fuss { position: fixed; left: 20px; right: 340px; bottom: max(14px, env(safe-area-inset-bottom)); display: flex; justify-content: space-between; gap: 16px; color: var(--leise); font-size: 12px; pointer-events: none; }
 .fuss a { color: #b9c3d3; pointer-events: auto; }
