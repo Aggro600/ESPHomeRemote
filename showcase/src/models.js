@@ -15,6 +15,7 @@ const MATERIAL = {
   abdeckung: { color: 0x17181b, roughness: 0.66, metalness: 0.05 },
   tasten: { color: 0x101114, roughness: 0.5, clearcoat: 0.25, clearcoatRoughness: 0.45 },
   tasten_symbole: { color: 0xf2f4f7, roughness: 0.45, emissive: 0xffffff, emissiveIntensity: 0.22 },
+  taste_mikro: { color: 0x101114, roughness: 0.5, clearcoat: 0.25, clearcoatRoughness: 0.45 },
   taste_rot: { color: 0xb3120f, roughness: 0.4, clearcoat: 0.6, clearcoatRoughness: 0.3 },
   taste_gruen: { color: 0x0f8a2e, roughness: 0.4, clearcoat: 0.6, clearcoatRoughness: 0.3 },
   taste_gelb: { color: 0xe8b80c, roughness: 0.4, clearcoat: 0.6, clearcoatRoughness: 0.3 },
@@ -28,7 +29,7 @@ const MATERIAL = {
   platine_ir: { color: 0x3a3548, roughness: 0.15, transmission: 0, emissive: 0x9b5cff, emissiveIntensity: 0 },
   dock: { color: 0x101114, roughness: 0.45, metalness: 0.1, clearcoat: 0.6, clearcoatRoughness: 0.3 },
   dock_boden: { color: 0x141518, roughness: 0.7 },
-  dock_taste: { color: 0xd8dade, roughness: 0.18, metalness: 1 },
+  dock_taste: { color: 0x101114, roughness: 0.45, metalness: 0.1, clearcoat: 0.6, clearcoatRoughness: 0.3 },   // gedruckt wie das Dock (2026-12-08)
   dock_platine_platine: { color: 0x0a0b0d, roughness: 0.42, clearcoat: 0.5, clearcoatRoughness: 0.25 },
   dock_platine_bauteil: { color: 0x1c1d20, roughness: 0.5 },
   dock_platine_metall: { color: 0xc6c8cc, roughness: 0.25, metalness: 1 },
@@ -40,13 +41,15 @@ export const TEILE = {
   rueckseite: { name: "Rückseite", teile: ["remote_gehaeuse"], farbe: "#0b0c0e", fuzzy: true },
   front: { name: "Frontcover", teile: ["remote_abdeckung"], farbe: "#17181b", fuzzy: true },
   tasten: { name: "Tasten", teile: ["remote_tasten"], farbe: "#101114" },
-  symbole: { name: "Symbole", teile: ["remote_tasten_symbole"], farbe: "#f2f4f7" },
+  symbole: { name: "Symbole", teile: ["remote_tasten_symbole", "remote_taste_mikro_symbol"], farbe: "#f2f4f7" },
+  // Mikrofon-Taste (2026-12-08): wie die Tasten ("tasten", folgt deren Farbe) oder eigene Farbe
+  mikro: { name: "Mikrofon-Taste", teile: ["remote_taste_mikro"], farbe: "tasten", wie: "tasten" },
   // Vier Farbtasten (2026-11-06): einheitlich in einer Farbe oder wie gedruckt in Rot/Gruen/Gelb/Blau ("original")
   farbtasten: { name: "Farbtasten", teile: ["remote_taste_rot", "remote_taste_gruen", "remote_taste_gelb", "remote_taste_blau"], farbe: "original",
     original: { remote_taste_rot: "#b3120f", remote_taste_gruen: "#0f8a2e", remote_taste_gelb: "#e8b80c", remote_taste_blau: "#0f4fd6" } },
   aus: { name: "Ein/Aus-Taste", teile: ["remote_taste_aus"], farbe: "#bf140f" },
   aus_symbol: { name: "Ein/Aus-Symbol", teile: ["remote_taste_aus_symbol"], farbe: "#f2f4f7" },
-  dock: { name: "Dock", teile: ["dock_schale"], farbe: "#101114", fuzzy: true },
+  dock: { name: "Dock", teile: ["dock_schale", "dock_taste"], farbe: "#101114", fuzzy: true },   // Dock-Taste in Dockfarbe (2026-12-08)
 };
 export const PALETTE = [
   ["Schwarz", "#101114"], ["Anthrazit", "#2c3038"], ["Grau", "#5d6067"], ["Silber", "#b9bcc2"], ["Weiß", "#eceef1"],
@@ -111,8 +114,9 @@ function fuzzyEinbauen(m, mesh, achse) {
 const EXPLOSION = {
   remote_gehaeuse: [0, 0, -34], remote_platine_platine: [0, 0, -8], remote_platine_bauteil: [0, 0, -8],
   remote_platine_metall: [0, 0, -8], remote_platine_led: [0, 0, -8], remote_platine_ir: [0, 0, -8],
-  remote_platine_display: [0, 0, 10], remote_platine_glas: [0, 0, 16], remote_abdeckung: [0, 0, 26], remote_tasten: [0, 0, 42], remote_taste_aus: [0, 0, 42],
-  remote_taste_rot: [0, 0, 42], remote_taste_gruen: [0, 0, 42], remote_taste_gelb: [0, 0, 42], remote_taste_blau: [0, 0, 42],
+  remote_platine_display: [0, 0, 10], remote_platine_glas: [0, 0, 16], remote_abdeckung: [0, 0, 26], remote_tasten: [0, 0, 18], remote_taste_aus: [0, 0, 18],
+  remote_tasten_symbole: [0, 0, 18], remote_taste_aus_symbol: [0, 0, 18], remote_taste_mikro: [0, 0, 18], remote_taste_mikro_symbol: [0, 0, 18],
+  remote_taste_rot: [0, 0, 18], remote_taste_gruen: [0, 0, 18], remote_taste_gelb: [0, 0, 18], remote_taste_blau: [0, 0, 18],
   dock_schale: [0, 62, 0], dock_platine_platine: [0, 22, 0], dock_platine_bauteil: [0, 22, 0], dock_platine_metall: [0, 22, 0],
   dock_platine_led: [0, 22, 0], dock_platine_ir: [0, 22, 0], dock_boden: [0, -6, 0], dock_taste: [0, 34, -22],
 };
@@ -181,7 +185,14 @@ export function explosionSetzen(teile, e) {
 
 export function farbeSetzen(teile, teil, hex) {
   const t = TEILE[teil];
-  for (const n of t.teile) teile[n]?.material.color.set(hex === "original" && t.original ? t.original[n] : hex);
+  // "tasten" (Mikrofon-Taste wie die Tasten): aktuelle Farbe des Teils t.wie uebernehmen
+  const wie = t.wie && hex === t.wie ? teile[TEILE[t.wie].teile[0]]?.material.color : null;
+  for (const n of t.teile) {
+    const m = teile[n]?.material;
+    if (!m) continue;
+    if (wie) m.color.copy(wie);
+    else m.color.set(hex === "original" && t.original ? t.original[n] : hex);
+  }
 }
 
 export function fuzzySetzen(teile, teil, an) {

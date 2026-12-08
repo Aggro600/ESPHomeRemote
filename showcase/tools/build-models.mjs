@@ -290,8 +290,14 @@ async function remote() {
     return (nz > 0.9999 && Math.abs(lo - 6.35) < 0.004 && hi - lo < 0.004) || (Math.abs(nz) < 0.05 && lo > 6.346 && hi < 6.404);
   };
   const [symbole, tasten] = trennen(stl(S + "Button Grid BuyDisplay Rev6-v37.stl"), gravur);
-  add("remote_tasten", tasten, "tasten", [0.035, 0.037, 0.04], { rau: 0.7 });
-  add("remote_tasten_symbole", symbole, "tasten_symbole", [0.92, 0.93, 0.94], { rau: 0.45 });
+  // Mikrofon-Taste (2026-12-08, eigene Farbe waehlbar): untere mittlere Kappe des Tastengitters (x -6,2..6,2, y -79,9..-67,5)
+  const mikro = (p) => [0, 3, 6].every((i) => Math.abs(p[i]) < 6.6 && p[i + 1] > -80.3 && p[i + 1] < -67.1 && p[i + 2] > 2.4);
+  const teilen = (g) => trennen(g, (p) => mikro(p));
+  const [mTasten, restTasten] = teilen(tasten), [mSymbol, restSymbole] = teilen(symbole);
+  add("remote_tasten", restTasten, "tasten", [0.035, 0.037, 0.04], { rau: 0.7 });
+  add("remote_tasten_symbole", restSymbole, "tasten_symbole", [0.92, 0.93, 0.94], { rau: 0.45 });
+  add("remote_taste_mikro", mTasten, "taste_mikro", [0.035, 0.037, 0.04], { rau: 0.7 });
+  add("remote_taste_mikro_symbol", mSymbol, "tasten_symbole", [0.92, 0.93, 0.94], { rau: 0.45 });
   const [ausSymbol, aus] = trennen(stl(S + "Off Button BuyDisplay Rev6-v37.stl"), gravur);
   add("remote_taste_aus", aus, "taste_rot", [0.75, 0.08, 0.07], { rau: 0.5 });
   add("remote_taste_aus_symbol", ausSymbol, "tasten_symbole", [0.92, 0.93, 0.94], { rau: 0.45 });

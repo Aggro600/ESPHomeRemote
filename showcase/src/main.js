@@ -83,17 +83,20 @@ async function start() {
       <div class="farbkopf"><span>${t.name}</span>
         ${t.fuzzy ? `<button class="pille klein" data-fuzzy="${k}" aria-pressed="false" title="Strukturierte Oberfläche wie mit der Slicer-Option Fuzzy Skin (nur Außenwände)">Fuzzy Skin</button>` : ""}
         ${t.original ? `<button class="pille klein" data-teil="${k}" data-hex="original" aria-pressed="false" title="Wie gedruckt: Rot, Grün, Gelb, Blau">4 Farben</button>` : ""}
-        <label class="frei" title="Eigene Farbe – gilt für alle ${t.teile.length > 1 ? t.teile.length + " Tasten" : "Teile"}"><input type="color" data-frei="${k}" value="${t.farbe === "original" ? "#101114" : t.farbe}"></label></div>
+        ${t.wie ? `<button class="pille klein" data-teil="${k}" data-hex="${t.wie}" aria-pressed="false" title="Gleiche Farbe wie ${TEILE[t.wie].name}">Wie ${TEILE[t.wie].name}</button>` : ""}
+        <label class="frei" title="Eigene Farbe – gilt für alle ${t.teile.length > 1 ? t.teile.length + " Tasten" : "Teile"}"><input type="color" data-frei="${k}" value="${t.farbe.startsWith("#") ? t.farbe : "#101114"}"></label></div>
       <div class="farben">${PALETTE.map(([n, h]) => `<button class="farbe" data-teil="${k}" data-hex="${h}" aria-label="${n}" title="${n}" style="--f:${h}"></button>`).join("")}</div>
     </div>`).join("");
   const farbe = (k, hex) => {
     farbeSetzen(teile, k, hex);
     (farbStand[k] ||= {}).farbe = hex;
     tafel.querySelectorAll(`[data-teil="${k}"][data-hex]`).forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.hex.toLowerCase() === hex.toLowerCase())));
-    if (hex !== "original") {
+    if (hex.startsWith("#")) {
       tafel.querySelector(`[data-frei="${k}"]`).value = hex;
       tafel.querySelector(`.farbteil[data-teil="${k}"] .frei`).style.setProperty("--f", hex);
     }
+    // Teile, die "wie" dieses Teil eingefaerbt sind (Mikrofon-Taste wie die Tasten), folgen
+    for (const [k2, t2] of Object.entries(TEILE)) if (t2.wie === k && (farbStand[k2]?.farbe || t2.farbe) === k) farbeSetzen(teile, k2, k);
   };
   const fuzzy = (k, an) => {
     fuzzySetzen(teile, k, an);
