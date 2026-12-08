@@ -32,6 +32,8 @@ import java.nio.charset.StandardCharsets;
 //   am broadcast -a de.esphomeremote.streamer.HINWEIS -p de.esphomeremote.streamer --es daten <Base64-JSON>
 //      JSON: {titel, text, icon (mdi-Name), farbe (#RRGGBB), sekunden, bild (URL), lage (rechts|mitte|links), basis}
 //   ... --es aktion aus
+// 2026-12-07 (App 1.24, Nutzer): Schrift Audiowide wie die Remote (aus der Integration, sonst /local/fonts);
+// kein icon = kein Symbolkreis (vorher immer die Glocke). Text genau wie geschickt: Umbrueche, Leerzeilen, Leerzeichen (bis 8 Zeilen).
 final class Hinweis {
     static final String AKTION = "de.esphomeremote.streamer.HINWEIS";
     private static final Handler h = new Handler(Looper.getMainLooper());
@@ -55,9 +57,11 @@ final class Hinweis {
         aus();
         final DisplayMetrics m = s.getResources().getDisplayMetrics();
         final float dp = m.density;
-        final int breite = Math.round(Math.min(m.widthPixels * 0.36f, 520 * dp));
+        // Breite nach Inhalt (2026-12-07, Nutzer: Text passte in Audiowide nicht): erst mit Hoechstbreite zeichnen,
+        // die Seite misst die Karte (max-content) und meldet Breite + Hoehe, das Fenster schrumpft darauf
+        final int breite = Math.round(Math.min(m.widthPixels * 0.46f, 720 * dp));
         final int rand = Math.round(m.widthPixels * 0.025f);
-        final int hoeheMax = Math.round(160 * dp);
+        final int hoeheMax = Math.round(220 * dp);
         WindowManager.LayoutParams p = new WindowManager.LayoutParams(breite, hoeheMax + rand,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
@@ -81,8 +85,9 @@ final class Hinweis {
         w.setFocusable(false);
         final int sek = Math.max(2, Math.min(120, j.optInt("sekunden", 6)));
         w.addJavascriptInterface(new Object() {
-            @JavascriptInterface public void bereit(final int hoehePx) {
-                h.post(() -> einfahren(f, k, Math.round(Math.min(hoeheMax, Math.max(40 * dp, hoehePx * dp))), rand, sek));
+            @JavascriptInterface public void bereit(final int hoehePx, final int breitePx) {
+                h.post(() -> einfahren(f, k, Math.round(Math.min(hoeheMax, Math.max(40 * dp, hoehePx * dp))),
+                        breitePx > 0 ? Math.round(Math.min(breite, Math.max(200 * dp, (breitePx + 2) * dp))) : 0, rand, sek));
             }
         }, "App");
         k.addView(w, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
@@ -96,16 +101,17 @@ final class Hinweis {
         ((WindowManager) s.getSystemService(Context.WINDOW_SERVICE)).addView(f, p);
         final String basis = j.optString("basis", "");
         w.loadDataWithBaseURL(basis.isEmpty() ? "about:blank" : basis, seite(j), "text/html", "utf-8", null);
-        h.postDelayed(() -> { if (karte == k && k.getTranslationY() < 0 && k.getAnimation() == null) einfahren(f, k, hoeheMax / 2, rand, sek); }, 2500);   // Notnagel
+        h.postDelayed(() -> { if (karte == k && k.getTranslationY() < 0 && k.getAnimation() == null) einfahren(f, k, hoeheMax / 2, 0, rand, sek); }, 2500);   // Notnagel
     }
 
-    private static void einfahren(FrameLayout f, View k, int hoehe, int rand, int sek) {
+    private static void einfahren(FrameLayout f, View k, int hoehe, int breite, int rand, int sek) {
         if (karte != k || k.getTag() != null) return;
         k.setTag("da");
         k.getLayoutParams().height = hoehe;
         k.requestLayout();
         WindowManager.LayoutParams p = (WindowManager.LayoutParams) f.getLayoutParams();
         p.height = hoehe + rand + Math.round(12 * k.getResources().getDisplayMetrics().density);
+        if (breite > 0) p.width = breite;
         try { ((WindowManager) f.getContext().getSystemService(Context.WINDOW_SERVICE)).updateViewLayout(f, p); } catch (Exception ignored) { }
         k.setTranslationY(-(hoehe + rand) * 1.2f);
         k.animate().translationY(0).setDuration(650).setInterpolator(new DecelerateInterpolator(2.2f)).start();
@@ -134,23 +140,25 @@ final class Hinweis {
 
     private static String seite(JSONObject j) {
         final String farbe = j.optString("farbe", "#3B82F6").matches("#[0-9A-Fa-f]{6}") ? j.optString("farbe", "#3B82F6") : "#3B82F6";
-        final String icon = j.optString("icon", "bell").replaceAll("^mdi:", "").replaceAll("[^a-z0-9-]", "");
+        final String icon = j.optString("icon", "").replaceAll("^mdi:", "").replaceAll("[^a-z0-9-]", "");
         final String bild = j.optString("bild", "");
         return "<!doctype html><html><head><meta charset=utf-8>"
                 + "<link rel=stylesheet href='https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/css/materialdesignicons.min.css'><style>"
-                + "html,body{margin:0;background:transparent;font-family:Roboto,'Segoe UI',Arial,sans-serif;overflow:hidden}"
-                + "#k{display:flex;align-items:center;gap:14px;padding:14px 16px;border-radius:18px;background:rgba(28,28,30,.96);"
+                + "@font-face{font-family:A;src:url(/esphomeremote_static/fonts/Audiowide-Regular.ttf),url(/local/fonts/Audiowide-Regular.ttf)}"
+                + "html,body{margin:0;background:transparent;font-family:A,Roboto,'Segoe UI',Arial,sans-serif;overflow:hidden}"
+                + "#k{display:flex;align-items:center;gap:14px;padding:14px 18px;border-radius:18px;background:rgba(28,28,30,.96);"
+                + "width:max-content;max-width:100%;"
                 + "border:1.2px solid rgba(255,255,255,.5);box-sizing:border-box;min-height:64px}"
                 + "#i{flex:none;width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;"
                 + "background:" + farbe + ";color:#fff;font-size:26px;box-shadow:0 0 14px " + farbe + "88}"
-                + "#x{flex:1;min-width:0}#t{color:#fff;font-size:17px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
-                + "#m{color:#b3b3b8;font-size:14px;margin-top:3px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}"
+                + "#x{flex:1;min-width:0}#t{color:#fff;font-size:15px;line-height:1.3;font-weight:400;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}"
+                + "#m{color:#b3b3b8;font-size:12.5px;line-height:1.35;margin-top:4px;white-space:pre-wrap;display:-webkit-box;-webkit-line-clamp:8;-webkit-box-orient:vertical;overflow:hidden}"
                 + "#m:empty{display:none}#b{flex:none;width:96px;height:54px;border-radius:8px;object-fit:cover;background:#000}"
-                + "</style></head><body><div id=k><div id=i><span class='mdi mdi-" + icon + "'></span></div>"
+                + "</style></head><body><div id=k>" + (icon.isEmpty() ? "" : "<div id=i><span class='mdi mdi-" + icon + "'></span></div>")
                 + "<div id=x><div id=t></div><div id=m></div></div>" + (bild.isEmpty() ? "" : "<img id=b>") + "</div><script>"
-                + "const J=" + j.toString() + ";document.getElementById('t').textContent=J.titel||'';document.getElementById('m').textContent=J.text||'';"
+                + "const J=" + j.toString() + ";document.getElementById('t').textContent=J.titel||'';document.getElementById('m').textContent=(J.text||'').replace(/\\r/g,'');"
                 + "const b=document.getElementById('b');"
-                + "function fertig(){if(window._f)return;window._f=1;App.bereit(Math.ceil(document.getElementById('k').getBoundingClientRect().height))}"
+                + "function fertig(){if(window._f)return;window._f=1;const r=document.getElementById('k').getBoundingClientRect();App.bereit(Math.ceil(r.height),Math.ceil(r.width))}"
                 + "const warte=[document.fonts.ready];if(b)warte.push(new Promise(ok=>{b.onload=b.onerror=ok;b.src=J.bild}));"
                 + "Promise.all(warte).then(()=>requestAnimationFrame(fertig));setTimeout(fertig,1800);"
                 + "</script></body></html>";

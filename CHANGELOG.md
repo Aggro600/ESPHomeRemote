@@ -1,5 +1,25 @@
 # What's new · Was ist neu
 
+## 2026.12.8.1 (2026-12-08)
+
+- **TV notice (`tv_notice`):** Audiowide font like on the remote, the card width follows the text, text shown exactly as sent (line breaks, up to 8 lines); without `icon` no icon circle any more
+- **Camera popup:** position of the camera name selectable (`titel_lage`, default top right)
+- **Configurator › Workshop:** streamer cards start collapsed, remote and dock cards can be collapsed
+- **Hardware test (self-built boards):** IR test command selectable in the configurator (remote and dock), the dock hardware test is detected
+- Streamer app 1.24
+- Streamer app 1.25
+
+<details><summary>Deutsch</summary>
+
+- **Hinweis auf dem Fernseher (`tv_notice`):** Schrift Audiowide wie auf der Remote, Breite passt sich dem Text an, Text genau wie geschickt (Zeilenumbrüche, bis 8 Zeilen); ohne `icon` kein Symbolkreis mehr
+- **Kamera-Popup:** Lage des Kameranamens im Bild wählbar (`titel_lage`, Standard oben rechts)
+- **Konfigurator › Werkstatt:** Streamer-Karten starten zugeklappt, Remote- und Dock-Karten lassen sich einklappen
+- **Hardware-Test (Platinen-Selbstbau):** IR-Testbefehl im Konfigurator wählbar (Remote und Dock), Dock-Hardware-Test wird erkannt
+- Streamer-App 1.24
+- Streamer-App 1.25
+
+</details>
+
 ## 2026.12.7.1 (2026-12-07)
 
 - **Home Assistant 2026.12:** no more "Deprecated use of the Supervisor API token" repair – the ESPHome add-on is queried through Home Assistant's Supervisor client (#10)

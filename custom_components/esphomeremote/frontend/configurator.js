@@ -2141,6 +2141,14 @@ class EsphomeremoteKonfigurator extends HTMLElement {
         .catch((e) => { this.s.msg = { err: true, text: `Ladelimit: ${e.message || e.code}` }; this._render(); });
       return;
     }
+    if (t.dataset.hwtc != null) {   // Testbefehl des Dock-Tests (2026-12-07)
+      const d = this.s.dock, [gi, n] = t.value.split("|");
+      const g = t.value ? d?.geraete?.[Number(gi)] : null, b = g ? this._dockBefehle(g).find((x) => x.n === n) : null;
+      this._hass.callWS({ type: "esphomeremote/hw_testcode", geraet: t.dataset.hwtc, name: b ? `${g.name} · ${this._dockName(n)}`.slice(0, 60) : "", schritt: b ? b.st : null })
+        .then(() => { this.s.msg = { text: `Testbefehl gespeichert und gesendet: ${b ? `${g.name} · ${this._dockName(n)}` : "Sony-Fernseher · Lauter (Standard)"}` }; this._render(); })
+        .catch((e) => { this.s.msg = { err: true, text: `Testbefehl: ${e.message || e.code}` }; this._render(); });
+      return;
+    }
     if (t.dataset.fwwlan != null) { this.s.fw.wlanNachher = Number(t.value); try { localStorage.setItem("esphomeremote_fwwlan", t.value); } catch (e) { /* egal */ } return; }
     if (t.dataset.dfarbe) {   // Farben eines Docks (2026-10-30)
       const n = t.dataset.d, alt = this.s.dockEinst?.farben?.[n] || {};
@@ -5917,7 +5925,7 @@ const FirmwareTab = {
     if (g.vorgemerkt) b.push(`<span class="badge blau" title="Startet automatisch, sobald die Remote das nächste Mal online ist">Update vorgemerkt</span>`);
     return b.join(" ");
   },
-  _fwKarte(g, extra = "") {
+  _fwKarte(g, extra = "", klapp = false) {
     const fw = this.s.fw;
     const wege = this._fwWege(g);
     let weg = fw.weg[g.datei];
@@ -5926,8 +5934,11 @@ const FirmwareTab = {
     const knopf = weg === "" ? ["download", "Bauen + herunterladen"] : weg === "usb" ? ["usb-port", "Per USB flashen"] : ["upload", "Installieren"];
     const meins = fw.usb && fw.usb.datei === g.datei;   // USB im Browser laeuft hier im Tab - Fortschritt auf der Karte
     const wlan = g.art === "remote" && g.name ? `<span class="wlanp" data-d="${esc(g.name)}">${this._wlanKnopf(g.name)}</span>` : "";
-    return `<div class="karte hw">
-      <div class="kopf"><ha-icon icon="${g.art === "dock" ? "mdi:dock-window" : g.art === "test" ? "mdi:clipboard-check-outline" : "mdi:remote"}"></ha-icon><b>${esc(g.friendly || g.name)}</b>${wlan}<small>${esc(g.datei)}${g.fw ? ` · Version ${esc(g.fw)}` : ""}</small><span class="grow"></span>${g.veraltet ? '<span class="badge warn">Neue Version</span>' : ""}${this._fwBadges(g)}</div>
+    // Einklappbar (2026-12-07, Nutzer: Remotes und Docks wie die Streamer) - zu = Kopfzeile mit Name, Version, Stand;
+    // startet zu, ausser es laeuft gerade USB hier im Tab
+    const kopf = `<ha-icon icon="${g.art === "dock" ? "mdi:dock-window" : g.art === "test" ? "mdi:clipboard-check-outline" : "mdi:remote"}"></ha-icon><b>${esc(g.friendly || g.name)}</b>${wlan}<small>${esc(g.datei)}${g.fw ? ` · Version ${esc(g.fw)}` : ""}</small><span class="grow"></span>${g.veraltet ? '<span class="badge warn">Neue Version</span>' : ""}${this._fwBadges(g)}`;
+    return `${klapp ? `<details class="karte hw fwk" data-klapp="fwk-${esc(g.datei)}" ${meins ? "open" : ""}><summary class="kopf">${kopf}</summary>` : `<div class="karte hw">
+      <div class="kopf">${kopf}</div>`}
       ${extra}
       ${g.vorher ? `<div class="zeile fwvorher"><ha-icon icon="mdi:history"></ha-icon><small class="grow">Vorherige Firmware auf dem Gerät: <b>${esc(g.vorher)}</b> – liegt noch in der zweiten Partition.</small>
         <button class="btn small" data-a="fw_zurueck" data-knopf="${esc(g.vorher_knopf)}" data-name="${esc(g.friendly || g.name)}" title="Startet das Gerät mit der vorherigen Firmware neu – ohne Bauen und Hochladen. Danach gilt es als „Update bereit“."><ha-icon icon="mdi:undo-variant"></ha-icon>Zurück zur vorherigen</button></div>` : ""}
@@ -5953,7 +5964,7 @@ const FirmwareTab = {
       ${weg === "" ? `<small class="note">Die Datei (…factory.bin) lässt sich z. B. auf <a href="https://web.esphome.io" target="_blank" rel="noopener">web.esphome.io</a> installieren.</small>` : ""}
       <span class="fwstatus" data-datei="${esc(g.datei)}">${this._fwKartenStatus(g.datei)}</span>
       ${meins ? this._fwUsbHtml() : ""}
-    </div>`;
+    ${klapp ? "</details>" : "</div>"}`;
   },
   // Remotes: nur die im Konfigurator angelegten (die aus der YAML-Konfiguration nicht). Docks: alle.
   _fwLoeschbar(g) {
@@ -6176,6 +6187,8 @@ const FirmwareTab = {
         }
         if (soll !== "original") u.hinweis = `${chipName} erkannt. ${NACHBAU_TEXT}`;
         this._render();
+      } else if (g.art === "test" && g.dock) {   // Dock-Test: nur die Original-Platine (ESP32-C3)
+        if (!chipName.startsWith("ESP32-C3")) throw new Error(`Falsches Gerät: ${chip}, erwartet ESP32-C3 (Dock)`);
       } else if (CHIP[g.art] && !chipName.startsWith(CHIP[g.art])) throw new Error(`Falsches Gerät: ${chip}, erwartet ${CHIP[g.art]} (Remote)`);
       u.text = "Firmware wird gebaut …"; this._render();
       const j = await this._fwStarten([g.datei], "", "usb_browser");
@@ -6292,7 +6305,7 @@ const FirmwareTab = {
       ${sammel}
       <div class="dkopf"><h3>Fernbedienungen</h3><span class="grow"></span>
         <button class="btn small" data-a="neu"><ha-icon icon="mdi:plus"></ha-icon>Neue Fernbedienung</button></div>
-      ${rem.map((g) => this._fwKarte(g, g.bruecke ? `<div class="ents">Feste IP <code>${esc(g.bruecke.ip || "per Router")}</code> · Bluetooth-Brücke in HA <code>127.0.0.1:${g.bruecke.port}</code>${g.bruecke.ota ? " · Updates auch über Bluetooth" : ""}${g.bruecke.aktiv ? "" : ` <span class="badge warn">Brücke läuft nicht</span>`}${brueckeFalsch(g) ? ` <span class="badge warn">ESPHome-Eintrag zeigt auf ${esc(g.bruecke.eintrag.host)}:${esc(String(g.bruecke.eintrag.port))}</span>` : ""}</div>` : "")).join("") || `<div class="karte">Keine.</div>`}
+      ${rem.map((g) => this._fwKarte(g, g.bruecke ? `<div class="ents">Feste IP <code>${esc(g.bruecke.ip || "per Router")}</code> · Bluetooth-Brücke in HA <code>127.0.0.1:${g.bruecke.port}</code>${g.bruecke.ota ? " · Updates auch über Bluetooth" : ""}${g.bruecke.aktiv ? "" : ` <span class="badge warn">Brücke läuft nicht</span>`}${brueckeFalsch(g) ? ` <span class="badge warn">ESPHome-Eintrag zeigt auf ${esc(g.bruecke.eintrag.host)}:${esc(String(g.bruecke.eintrag.port))}</span>` : ""}</div>` : "", true)).join("") || `<div class="karte">Keine.</div>`}
       ${rem.some(brueckeFalsch) ? `<div class="msg block"><b>ESPHome-Einträge zeigen nicht auf die Bluetooth-Brücke.</b> Die Integration stellt sie nicht von selbst um.
         <div class="row" style="margin-top:6px"><button class="btn small" data-a="fw_bruecke_eintraege" ${beschaeftigt ? "disabled" : ""}><ha-icon icon="mdi:swap-horizontal"></ha-icon>ESPHome-Einträge auf die Brücke stellen</button></div></div>` : ""}
       ${this._fwDockHtml()}
@@ -6315,7 +6328,7 @@ const FirmwareTab = {
     const fw = this.s.fw;
     if (!fw?.geladen) { if (!fw?.laedt) { (this.s.fw ||= { weg: {}, job: null, usb: null }).laedt = true; this._fwLaden(); } return `<h3>Docks</h3><div class="karte">Lade …</div>`; }
     if (fw.fehlerWs) return `<h3>Docks</h3><div class="msg err">${esc(fw.fehlerWs)}</div>`;
-    const karten = fw.geraete.filter((g) => g.art === "dock").map((g) => this._fwDockKarte(g)).join("");
+    const karten = fw.geraete.filter((g) => g.art === "dock").map((g) => this._fwDockKarte(g, true)).join("");
     // Neues Dock (2026-11-01): Name + Chip. Original = ESP32-C3 mit Dock-Platine, sonst Dock-Nachbau (nur Kern).
     // Beim Flashen per USB erkennt der Konfigurator den Chip ohnehin selbst und stellt die Datei passend um.
     const nd = fw.neudock;
@@ -6331,13 +6344,13 @@ const FirmwareTab = {
         <button class="btn small" data-a="fw_neudock"><ha-icon icon="mdi:plus"></ha-icon>Neues Dock</button></div>
       ${form}${karten || `<div class="karte">Noch kein Dock. „+ Neues Dock“ legt die Konfiguration an.</div>`}`;
   },
-  _fwDockKarte(g) {
+  _fwDockKarte(g, klapp = false) {
     return this._fwKarte(g,
       `${g.sender || g.bt_mac ? `<div class="ents">${[g.sender ? `IR-Sender <code>${esc(g.sender)}</code>` : "", g.bt_mac ? `Bluetooth-Proxy <code>${esc(g.bt_mac)}</code>` : ""].filter(Boolean).join(" · ")}</div>` : ""}
        ${g.nachbau ? `<div class="ents"><span class="badge warn">Nachbau · ${esc(DOCK_CHIP_NAME[g.chip] || g.chip)}</span> ${esc(NACHBAU_TEXT)}</div>` : ""}
        ${!g.geflasht ? `<ol class="schritte"><li>Dock per USB anstecken und „Per USB flashen“ (oder am Home-Assistant-Rechner einstecken).</li>
          <li>Danach verbindet es sich mit dem WLAN – dann „In Home Assistant einbinden“.</li>
-         <li>Soll eine Remote über das Dock mit Home Assistant reden: Fernbedienung › Bluetooth › „Home Assistant über Bluetooth (Proxys)“ – dort das Dock anhaken.</li></ol>` : ""}`);
+         <li>Soll eine Remote über das Dock mit Home Assistant reden: Fernbedienung › Bluetooth › „Home Assistant über Bluetooth (Proxys)“ – dort das Dock anhaken.</li></ol>` : ""}`, klapp);
   },
   // Hardware-Test (2026-10-22, hardware-test.yaml; vorher nur Mikrofon): Platine Bauteil fuer Bauteil pruefen.
   // Zustaende live aus hass.states (Entitaeten des Testgeraets), Knoepfe fuer Sichtpruefungen (OK/Fehler).
@@ -6345,14 +6358,16 @@ const FirmwareTab = {
     const fw = this.s.fw;
     const tests = (fw.geraete || []).filter((g) => g.art === "test");
     if (!tests.length) return "";
-    const karten = tests.map((g) => this._fwKarte(g, g.test?.werte?.length ? this._hwTestHtml(g) : `<ol class="schritte">
-         <li>Platine per USB an diesen Computer stecken und „Per USB flashen“ (Chrome/Edge). Läuft schon eine Remote-Firmware darauf, geht es auch per WLAN.</li>
+    // Dock-Test (2026-12-07, Nutzer: "direkt darunter"): Remote-Tests zuerst, dann die Docks
+    const karten = [...tests.filter((g) => !g.dock), ...tests.filter((g) => g.dock)].map((g) => this._fwKarte(g, g.test?.werte?.length ? this._hwTestHtml(g) : `<ol class="schritte">
+         <li>${g.dock ? "Dock-Platine (ESP32-C3) per USB an diesen Computer stecken und „Per USB flashen“ (Chrome/Edge; erkennt der Browser sie nicht: BOOT halten, RESET tippen, BOOT loslassen). Läuft schon eine Dock-Firmware darauf, geht es auch per WLAN." : "Platine per USB an diesen Computer stecken und „Per USB flashen“ (Chrome/Edge). Läuft schon eine Remote-Firmware darauf, geht es auch per WLAN."}</li>
          <li>Sie verbindet sich mit dem WLAN – dann „In Home Assistant einbinden“.</li>
          <li>Der Test startet von selbst. Hier erscheinen danach alle Bauteile mit Ergebnis und was du jeweils tun musst.</li>
-         <li>Am Ende die Remote-Firmware wieder aufspielen (Fernbedienungen › Firmware, oder „Neue Fernbedienung“).</li></ol>`)).join("");
+         <li>${g.dock ? "Am Ende die Dock-Firmware wieder aufspielen (Docks › Firmware, oder „Neues Dock“)." : "Am Ende die Remote-Firmware wieder aufspielen (Fernbedienungen › Firmware, oder „Neue Fernbedienung“)."}</li></ol>`)).join("");
     return `<details class="werkgr" data-klapp="werk-hwtest"><summary><h3><ha-icon icon="mdi:clipboard-check-outline"></ha-icon>Hardware-Test</h3><small>${tests.length} Platine${tests.length === 1 ? "" : "n"}</small></summary>
       <p class="hint">Prüft eine Remote-Platine Bauteil für Bauteil: Chips am I2C-Bus, Speicher, Akku und Laden, Mikrofon (je Pad), Speicherkarte,
-        Display, Beleuchtung, Touch, Bewegungssensor, alle 24 Tasten, Infrarot senden und empfangen, WLAN. Was nur du sehen kannst, bestätigst du hier mit OK oder Fehler.</p>
+        Display, Beleuchtung, Touch, Bewegungssensor, alle 24 Tasten, Infrarot senden und empfangen, WLAN. Der Dock-Test darunter prüft eine Dock-Platine:
+        433-MHz-Chip (jede Leitung einzeln), Status-LEDs, IR-Sender, Tasten, Ladekontakte, Speicher, WLAN. Was nur du sehen kannst, bestätigst du hier mit OK oder Fehler.</p>
       ${karten}</details>`;
   },
   _hwTestHtml(g) {
@@ -6362,26 +6377,48 @@ const FirmwareTab = {
     const farbe = (w) => /^OK/.test(w) ? "ok" : /^FEHLER/.test(w) ? "rot" : /^prüfen/.test(w) ? "warn" : "";
     const kurz = (w) => /^OK/.test(w) ? "OK" : /^FEHLER/.test(w) ? "Fehler" : /^prüfen/.test(w) ? "Du bist dran" : w === "unavailable" ? "offline" : "läuft";
     const text = (w) => String(w).replace(/^(OK|FEHLER|prüfen:)\s*-?\s*/, "");
-    const knopf = (name, icon, kl = "") => kn[name] ? `<button class="btn small ${kl}" data-a="hw_knopf" data-e="${esc(kn[name])}"><ha-icon icon="${icon}"></ha-icon>${esc(name.replace(/^(Display|Beleuchtung|IR-Sender) /, ""))}</button>` : "";
+    const knopf = (name, icon, kl = "") => kn[name] ? `<button class="btn small ${kl}" data-a="hw_knopf" data-e="${esc(kn[name])}"><ha-icon icon="${icon}"></ha-icon>${esc(name.replace(/^(Display|Beleuchtung|IR-Sender|Status-LEDs|Ladekontakte) (OK|Fehler)$/, "$2"))}</button>` : "";
     const EXTRA = {
       "Display": () => knopf("Display OK", "mdi:check") + knopf("Display Fehler", "mdi:close", "ghost"),
       "Beleuchtung": () => knopf("Beleuchtung zeigen", "mdi:brightness-6", "ghost") + knopf("Beleuchtung OK", "mdi:check") + knopf("Beleuchtung Fehler", "mdi:close", "ghost"),
       "IR-Sender": () => knopf("IR senden", "mdi:remote", "ghost") + knopf("IR-Sender OK", "mdi:check") + knopf("IR-Sender Fehler", "mdi:close", "ghost"),
       "IR-Empfänger": () => knopf("IR senden", "mdi:remote", "ghost"),
+      "Status-LEDs": () => knopf("LEDs blinken", "mdi:led-on", "ghost") + knopf("Status-LEDs OK", "mdi:check") + knopf("Status-LEDs Fehler", "mdi:close", "ghost"),
+      "Ladekontakte": () => knopf("Ladekontakte aus und an", "mdi:power-plug-outline", "ghost") + knopf("Ladekontakte OK", "mdi:check") + knopf("Ladekontakte Fehler", "mdi:close", "ghost"),
     };
-    const REIHE = ["I2C-Bus", "Speicher", "Akku", "Laden", "Display", "Beleuchtung", "Touch", "Tasten", "Bewegungssensor", "Mikrofon", "Speicherkarte", "IR-Sender", "IR-Empfänger", "WLAN"];
+    const REIHE = g.dock ? ["433 MHz (CC1101)", "Status-LEDs", "IR-Sender", "Taste SW1", "BOOT-Taste", "Ladekontakte", "Speicher", "WLAN"]
+      : ["I2C-Bus", "Speicher", "Akku", "Laden", "Display", "Beleuchtung", "Touch", "Tasten", "Bewegungssensor", "Mikrofon", "Speicherkarte", "IR-Sender", "IR-Empfänger", "WLAN"];
+    // Mikrofon: die sechs Pads direkt in der Zeile (2026-12-07, Nutzer: nicht nur unten in den Details)
+    const padL = T.werte.filter((x) => /^Pad \d/.test(x.name));
+    const pads = padL.length ? `<div class="hwtasten hwpads">${padL.map((x) => { const w = wert(x), ok = /^OK/.test(w);
+      return `<span class="hwt ${ok ? "ok" : /^(FEHLER|nicht|kein|angelötet)/.test(w) ? "rot" : ""}" title="${esc(w)}"><b>${esc(x.name.replace(/^Pad \d+\s*/, ""))}</b><small>${esc(ok ? "OK" : w.replace(/^FEHLER\s*-\s*/, ""))}</small></span>`; }).join("")}</div>` : "";
+    // Dock: Testbefehl waehlbar (2026-12-07, Nutzer) - IR-Geraete der Dockingstation, gespeichert auf dem Testgeraet
+    let tcHtml = "";
+    if (nach["Testbefehl"]) {   // Remote-Test auch (2026-12-08, Nutzer)
+      const d = this.s.dock;
+      if (d === undefined) { this.s.dock = null; this._dockLaden(); }
+      const akt = wert(nach["Testbefehl"]);
+      const STD = "Sony-Fernseher · Lauter (Standard)";
+      const opts = d?.geraete ? d.geraete.map((dg, gi) => `<optgroup label="${esc(dg.name)}">${this._dockBefehle(dg).map((b) => {
+        const lab = `${dg.name} · ${this._dockName(b.n)}`.slice(0, 60);
+        return `<option value="${gi}|${esc(b.n)}" ${lab === akt ? "selected" : ""}>${esc(this._dockName(b.n))}</option>`; }).join("")}</optgroup>`).join("") : "";
+      tcHtml = `<div class="hwknoepfe hwtc"><label class="inl2">Testbefehl (${g.dock ? "Taste SW1" : "Taste „Lauter“"} und „IR-Test senden“)
+        <select data-hwtc="${esc(g.name)}" ${g.online ? "" : "disabled"}><option value="" ${akt === STD ? "selected" : ""}>${esc(STD)}</option>${opts}</select></label>
+        ${knopf("IR-Test senden", "mdi:send", "ghost")}
+        ${d?.geraete ? (d.geraete.length ? "" : `<small class="note">Weitere Befehle: IR-Geräte unter Dockingstation anlegen.</small>`) : `<small class="note">Lade IR-Geräte …</small>`}</div>`;
+    }
     const zeilen = REIHE.filter((n) => nach[n]).map((n) => {
       const w = wert(nach[n]);
       const extra = EXTRA[n] && !/^OK/.test(w) ? `<div class="hwknoepfe">${EXTRA[n]()}</div>` : "";
       return `<div class="hwzeile ${farbe(w)}"><span class="badge ${farbe(w)}">${esc(kurz(w))}</span><b>${esc(n)}</b>
-        <small>${esc(text(w))}</small>${extra}${n === "Tasten" ? this._hwTastenHtml(wert(nach["Tasten-Stand"] || {})) : ""}
+        <small>${esc(text(w))}</small>${extra}${n === "Tasten" ? this._hwTastenHtml(wert(nach["Tasten-Stand"] || {})) : ""}${n === "Mikrofon" ? pads : ""}${n === "IR-Sender" ? tcHtml : ""}
         ${n === "Tasten" && nach["Letzte Taste"] ? `<div class="hwletzte"><ha-icon icon="mdi:gesture-tap-button"></ha-icon>Letzte Taste: <b>${esc(wert(nach["Letzte Taste"]))}</b></div>` : ""}</div>`;
     }).join("");
     const ges = nach["Gesamt"] ? wert(nach["Gesamt"]) : "";
-    const diag = T.werte.filter((x) => x.diag && x.name !== "Tasten-Stand").map((x) => `<tr><td>${esc(x.name)}</td><td>${esc(wert(x))}</td></tr>`).join("");
+    const diag = T.werte.filter((x) => x.diag && x.name !== "Tasten-Stand" && x.name !== "Testbefehl" && !/^Pad \d/.test(x.name)).map((x) => `<tr><td>${esc(x.name)}</td><td>${esc(wert(x))}</td></tr>`).join("");
     return `${ges ? `<div class="hwgesamt ${farbe(ges)}"><ha-icon icon="mdi:clipboard-check-outline"></ha-icon><b>${esc(text(ges))}</b></div>` : ""}
       <div class="hwliste">${zeilen}</div>
-      ${diag ? `<details class="hwdiag"><summary>Messwerte im Detail (Mikrofon je Pad, Akku, WLAN …)</summary><table class="testerg">${diag}</table></details>` : ""}
+      ${diag ? `<details class="hwdiag"><summary>Messwerte im Detail (Mikrofon-Pegel, Akku, WLAN …)</summary><table class="testerg">${diag}</table></details>` : ""}
       ${kn["Übersicht zeigen"] ? `<div class="zeile"><small class="note">Display der Platine:</small>${knopf("Übersicht zeigen", "mdi:view-list", "ghost")}${knopf("Testbild zeigen", "mdi:television-ambient-light", "ghost")}</div>` : ""}
       <div class="zeile"><button class="btn small" data-a="fw_test" data-datei="${esc(g.datei)}" ${g.online ? "" : "disabled"}><ha-icon icon="mdi:restart"></ha-icon>Test von vorn</button>
         <small class="note">Startet die Platine neu (z. B. nach dem Nachlöten). Ergebnisse kommen nach rund 15 s.</small></div>`;
@@ -7235,9 +7272,10 @@ const EinstTab = {
     const mps = Object.keys(st).filter((x) => x.startsWith("media_player.")).sort((a, b) => name(a).localeCompare(name(b), "de"));
     const karten = d.streamer.map((x, si) => {
       const zul = d.zuletzt?.[x.id];
-      // Einklappbar (2026-11-29, Nutzer: Werkstatt "ziemlich unaufgeraeumt"): zu = nur Name, Geraet, Stand
+      // Einklappbar (2026-11-29, Nutzer: Werkstatt "ziemlich unaufgeraeumt"): zu = nur Name, Geraet, Stand.
+      // Immer zugeklappt starten (2026-12-07, Nutzer) - frueher offen, solange der Streamer nichts gemeldet hatte
       const typN = { google: "Google TV Streamer", magenta: "MagentaTV Stick", android: "Android TV", tablet: "Tablet / Handy" }[x.typ || "google"] || "";
-      return `<details class="karte strmk" data-klapp="strm-${esc(x.id || String(si))}" ${zul ? "" : "open"}><summary>
+      return `<details class="karte strmk" data-klapp="strm-${esc(x.id || String(si))}"><summary>
         <ha-icon icon="mdi:${x.typ === "tablet" ? "tablet-android" : "cast-variant"}"></ha-icon><b>${esc(x.name || "Streamer")}</b>
         <small>${esc(typN)}${x.nur_kamera ? " · nur Kamera" : ""}${d.app?.[x.id] ? ` · ${esc(d.app[x.id])}` : ""}</small>
         <i class="pkt ${zul ? "an" : ""}" title="${zul ? "meldet sich" : "noch nichts empfangen"}"></i></summary>
@@ -7931,7 +7969,7 @@ const FunktionenTab = {
         ${ez("Position", `<select data-tv="${esc(tid)}" data-fk="position">${FKT_POS.map(([v, l]) => `<option value="${v}" ${k.position === v ? "selected" : ""}>${l}</option>`).join("")}</select>`)}
         ${ez("Größe", `<select data-tv="${esc(tid)}" data-fk="groesse">${["Klein", "Mittel", "Groß", ...(k.weg === "hatv" ? [] : ["Fast Vollbild"])].map((v) => `<option ${k.groesse === v ? "selected" : ""}>${v}</option>`).join("")}</select>`, k.groesse === "Fast Vollbild" ? "Ganzer Bildschirm mit schmalem Rand" : "")}
         ${k.weg === "hatv" ? "" : ez("Ausblenden nach", `<select data-tv="${esc(tid)}" data-fk="sekunden">${[[0, "nie (bis „aus“)"], [15, "15 s"], [30, "30 s"], [60, "1 min"], [120, "2 min"], [300, "5 min"]].map(([v, l]) => `<option value="${v}" ${Number(k.sekunden || 0) === v ? "selected" : ""}>${l}</option>`).join("")}</select>`)}
-        ${k.weg === "hatv" ? "" : ez("Name im Bild", `<label class="sw"><input type="checkbox" data-tv="${esc(tid)}" data-fk="titel" ${k.titel !== false ? "checked" : ""}></label>`)}
+        ${k.weg === "hatv" ? "" : ez("Name im Bild", `<span class="inl"><label class="sw"><input type="checkbox" data-tv="${esc(tid)}" data-fk="titel" ${k.titel !== false ? "checked" : ""}></label>${k.titel !== false ? `<select data-tv="${esc(tid)}" data-fk="titel_lage" title="Wo der Name im Kamerabild steht">${[["top-right", "oben rechts"], ["top-center", "oben Mitte"], ["top-left", "oben links"], ["bottom-left", "unten links"], ["bottom-center", "unten Mitte"], ["bottom-right", "unten rechts"]].map(([v, l]) => `<option value="${v}" ${(k.titel_lage || "top-right") === v ? "selected" : ""}>${l}</option>`).join("")}</select>` : ""}</span>`)}
         ${k.weg === "hatv" ? "" : ez("X zum Schließen", `<label class="sw"><input type="checkbox" data-tv="${esc(tid)}" data-fk="schliessen" ${k.schliessen !== false ? "checked" : ""}></label>`, "Nur auf Geräten mit Touchscreen (Tablet, Handy): ein X oben rechts im Kamerafenster. Fernseher zeigen es nie.")}
         <div class="fkams">${kamListe(tid, k) || '<div class="none">Keine Kameras in Home Assistant.</div>'}</div>
         ${k.notify || k.weg !== "hatv" ? `<div class="inl" style="margin-top:8px"><button class="btn small" data-tv="${esc(tid)}" data-a="fk_kam" data-e="aus"><ha-icon icon="mdi:television-off"></ha-icon>Kamera ausblenden</button></div>` : ""}</div>`; };
@@ -7988,11 +8026,11 @@ const FunktionenTab = {
     if (!f || !c) return false;
     if (["tv", "streamer", "cec"].includes(f)) await this._fktSetzen({ tv_eingang: { [f]: t.value } });
     // Kamera auf dem Fernseher: tv = Kennung des Fernsehers ("" = der erste)
-    else if (t.dataset.tv != null && ["notify", "go2rtc", "position", "groesse", "weg", "quelle", "kstreamer", "sekunden", "titel", "schliessen", "tvname", "kam_an", "kam_name", "kam_src"].includes(f)) {
+    else if (t.dataset.tv != null && ["notify", "go2rtc", "position", "groesse", "weg", "quelle", "kstreamer", "sekunden", "titel", "titel_lage", "schliessen", "tvname", "kam_an", "kam_name", "kam_src"].includes(f)) {
       const tv = t.dataset.tv, k = tv ? (c.kamera_tvs || []).find((x) => x.id === tv) : c.kamera_tv;
       if (!k) return true;
       let w;
-      if (["notify", "go2rtc", "position", "groesse", "weg", "quelle"].includes(f)) w = { [f]: t.value };
+      if (["notify", "go2rtc", "position", "groesse", "weg", "quelle", "titel_lage"].includes(f)) w = { [f]: t.value };
       else if (f === "tvname") w = { name: t.value };
       else if (f === "kstreamer") {   // MagentaTV Stick: gleich den Substream vorschlagen
         w = { streamer: t.value };

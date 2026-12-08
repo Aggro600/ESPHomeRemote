@@ -43,9 +43,10 @@ DOMAIN = "esphomeremote"
 GROESSEN = {"Klein": 320, "Mittel": 480, "Groß": 720, "Fast Vollbild": 1800}
 GROESSE_ID = {"small": "Klein", "medium": "Mittel", "large": "Groß", "almost_full": "Fast Vollbild"}
 POSITIONEN = ("top-right", "top-left", "bottom-right", "bottom-left", "center")
+TITEL_LAGEN = ("top-right", "top-center", "top-left", "bottom-left", "bottom-center", "bottom-right")
 STANDARD = {
     "tv_eingang": {"tv": "", "streamer": "", "cec": "", "erkennung": ""},   # erkennung: nur noch fuer die Umstellung
-    "kamera_tv": {"weg": "app", "streamer": "", "sekunden": 0, "titel": True, "schliessen": True, "name": "", "quelle": "voll",
+    "kamera_tv": {"weg": "app", "streamer": "", "sekunden": 0, "titel": True, "titel_lage": "top-right", "schliessen": True, "name": "", "quelle": "voll",
                   "notify": "", "go2rtc": "", "position": "top-right", "groesse": "Mittel", "kameras": {}},
     # weitere Fernseher (2026-11-05, Nutzer: "mehrere Geraete anlegen, Google Streamer, Magenta Stick ... den Namen
     # frei vergeben ... beide installieren und deinstallieren ... und die Kameras auswaehlen"). Gleicher Aufbau wie
@@ -226,6 +227,11 @@ class Funktionen:
         for tid, k in self._tvs():
             if w in (tid, str(k.get("name") or "").strip().lower()):
                 return tid, k
+        # 2026-12-07 (Nutzer: tv: "Streamer Wohnzimmer" ging nicht): auch Name/Kennung des Streamers annehmen
+        alle = getattr(self.hass.data.get(DOMAIN + "_streamer"), "alle", {}) or {}
+        for sid, st in alle.items():
+            if w in (str(sid).lower(), str(st.cfg.get("name") or "").strip().lower()):
+                return next(((tid, k) for tid, k in self._tvs() if k.get("weg") == "app" and k.get("streamer") == sid), None)
         return None
 
     def _ziel(self) -> tuple[str, dict]:
@@ -316,6 +322,8 @@ class Funktionen:
             k["sekunden"] = max(0, min(3600, int(k2["sekunden"] or 0)))
         if "titel" in k2:
             k["titel"] = bool(k2["titel"])
+        if k2.get("titel_lage") in TITEL_LAGEN:   # Lage des Namens im Bild (2026-12-07, App 1.24)
+            k["titel_lage"] = k2["titel_lage"]
         if "schliessen" in k2:   # X am Overlay auf Touch-Geraeten (App 1.20)
             k["schliessen"] = bool(k2["schliessen"])
         if k2.get("position") in POSITIONEN:
@@ -403,6 +411,7 @@ class Funktionen:
         await st.adb(f"{b} --es aktion zeigen --es kamera {kam} --es name '{name}' --es basis {basis}"
                      f" --es groesse '{k['groesse']}' --es position {k['position']} --ei sekunden {int(k['sekunden'])}"
                      f" --ez schliessen {'true' if k.get('schliessen', True) else 'false'}"
+                     f" --es titel_lage {k.get('titel_lage') if k.get('titel_lage') in TITEL_LAGEN else 'top-right'}"
                      f" --ez klingel {'true' if k.get('klingel') else 'false'}")
 
     async def _dienst_hinweis(self, call) -> None:
@@ -420,8 +429,10 @@ class Funktionen:
             t = self._tv(wahl)
             ziele = [t] if t is not None else []
         if not ziele:
-            _LOGGER.warning("Hinweis auf dem TV: kein Fernseher '%s' (Konfigurator > Funktionen)", wahl)
-            return
+            # sichtbar statt nur im Protokoll (2026-12-07)
+            from homeassistant.exceptions import ServiceValidationError
+            namen = ", ".join(str(k.get("name") or tid) for tid, k in self._tvs())
+            raise ServiceValidationError(_t(self.hass, "Kein Fernseher") + f" '{wahl}' – " + _t(self.hass, "bekannt") + f": {namen}")
         basis = basis_url(self.hass, self.kd.basis())
         ursprung = basis[: basis.index("/api/") + 1] if "/api/" in basis else basis
         farbe = call.data.get("color") or "#3B82F6"
@@ -436,7 +447,7 @@ class Funktionen:
             sek = 6
         lage = {"top-left": "links", "top": "mitte", "top-right": "rechts"}.get(str(call.data.get("position") or ""), "rechts")
         d = {"titel": str(call.data.get("title") or "")[:120], "text": str(call.data.get("message") or "")[:400],
-             "icon": str(call.data.get("icon") or "mdi:bell"), "farbe": str(farbe), "sekunden": sek, "bild": bild,
+             "icon": str(call.data.get("icon") or ""),   # kein Symbol = keins (2026-12-07, vorher Glocke) "farbe": str(farbe), "sekunden": sek, "bild": bild,
              "lage": lage, "basis": ursprung}
         b64 = base64.b64encode(json.dumps(d, ensure_ascii=False).encode()).decode()
         for _tid, k in ziele:

@@ -242,12 +242,14 @@ def test_dateien() -> list[dict]:
     """Hardware-Test (2026-10-22, vorher Platinen-Test nur Mikrofon): hardware-test*.yaml - prueft eine Remote-Platine
     Bauteil fuer Bauteil. Ergebnisse kommen aus den Entitaeten des Geraets (liste: "test")."""
     out = []
-    for f in sorted(ESPHOME_DIR.glob("hardware-test*.yaml")):
+    # Dock-Test (2026-12-07): dock-hardware-test*.yaml, gleiche Anzeige, eigene Bauteile ("dock": True)
+    for f in sorted(ESPHOME_DIR.glob("hardware-test*.yaml")) + sorted(ESPHOME_DIR.glob("dock-hardware-test*.yaml")):
         t = _lesen(f)
         name = re.search(r"^\s+name:\s*(\S+)", t, re.M)
         fn = re.search(r"^\s+friendly_name:\s*(.+)$", t, re.M)
         out.append({"art": "test", "datei": f.name, "name": name.group(1) if name else f.stem,
-                    "friendly": fn.group(1).strip().strip("\"'") if fn else f.stem})
+                    "friendly": fn.group(1).strip().strip("\"'") if fn else f.stem,
+                    "dock": f.name.startswith("dock-")})
     return out
 
 

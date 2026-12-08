@@ -51,6 +51,7 @@ import java.nio.charset.StandardCharsets;
 //      --es groesse Klein|Mittel|Groß|'Fast Vollbild' --es position top-right|top-left|bottom-right|bottom-left|center
 //      --ei sekunden 0   (0 = bleibt, bis "aus")
 //      --ez schliessen true   (X auf Touch-Geraeten, Konfigurator "X zum Schliessen"; 1.20)
+//      --es titel_lage top-right|top-center|top-left|bottom-left|bottom-center|bottom-right   (Lage des Namens; 1.24)
 //   ... --es aktion aus
 //
 // Tablets (1.20, 2026-11-20, Nutzer: "beim Pop-up auf dem Tablet ... schliessen mit einem X oben rechts im Fenster"):
@@ -89,7 +90,8 @@ final class Camera {
         if (!k.startsWith("camera.") || !b.startsWith("http")) return;
         try {
             zeigen(s, k, nz(i.getStringExtra("name")), b, nz(i.getStringExtra("groesse")), nz(i.getStringExtra("position")),
-                    i.getBooleanExtra("schliessen", true) && touch(s), i.getBooleanExtra("klingel", false));
+                    i.getBooleanExtra("schliessen", true) && touch(s), i.getBooleanExtra("klingel", false),
+                    titelLage(nz(i.getStringExtra("titel_lage"))));
         } catch (Exception ex) {
             Log.w(State.TAG, "Kamera: " + ex);
         }
@@ -200,8 +202,16 @@ final class Camera {
         return p;
     }
 
+    // Lage des Namens im Bild (2026-12-07, Nutzer: einstellbar, Standard oben rechts)
+    private static String titelLage(String l) {
+        switch (l) {
+            case "top-left": case "top-center": case "bottom-left": case "bottom-center": case "bottom-right": return l;
+            default: return "top-right";
+        }
+    }
+
     private static void zeigen(AccessibilityService s, String k, String name, String b, String groesse, String position, boolean x,
-                               boolean klingel) throws Exception {
+                               boolean klingel, String tlage) throws Exception {
         WindowManager wm = (WindowManager) s.getSystemService(Context.WINDOW_SERVICE);
         WindowManager.LayoutParams p = lage(s, groesse, position, x);
         if (rahmen != null && b.equals(basis) && x == mitX) {
@@ -210,6 +220,7 @@ final class Camera {
             else web.evaluateJavascript("wechsel(" + JSONObject.quote(k) + "," + JSONObject.quote(name) + ")", null);
             kamera = k;
             web.evaluateJavascript("klingel(" + klingel + ")", null);
+            web.evaluateJavascript("lage(" + JSONObject.quote(tlage) + ")", null);
             klingelRahmen(klingel);
             gleiten(wm, p);
             return;
@@ -258,7 +269,7 @@ final class Camera {
         klingelRahmen(klingel);
         // Basis = HA: Anfragen der Seite gehen an denselben Ursprung (kein CORS noetig)
         final int i = b.indexOf("/api/");
-        web.loadDataWithBaseURL(i > 0 ? b.substring(0, i + 1) : b, seite(k, name, b, klingel), "text/html", "utf-8", null);
+        web.loadDataWithBaseURL(i > 0 ? b.substring(0, i + 1) : b, seite(k, name, b, klingel, tlage, x), "text/html", "utf-8", null);
         Log.i(State.TAG, "Kamera " + k + " (" + groesse + ", " + position + ")");
     }
 
@@ -416,7 +427,7 @@ final class Camera {
     // Webseite im Overlay: WebRTC (Angebot an HA, Antwort + Kandidaten zurueck), sonst HLS, sonst Standbilder.
     // Jede Kamera ist eine Ebene (.e): zuerst das letzte Standbild (sofort da), das Live-Video blendet darueber.
     // wechsel() legt die neue Kamera als Ebene obenauf und blendet sie ueber die alte, die danach geschlossen wird.
-    private static String seite(String k, String name, String b, boolean klingel) {
+    private static String seite(String k, String name, String b, boolean klingel, String tlage, boolean x) {
         return "<!doctype html><html><head><style>"
                 + "@font-face{font-family:A;src:url(/local/fonts/Audiowide-Regular.ttf)}"
                 + "html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:A,sans-serif}"
@@ -425,6 +436,9 @@ final class Camera {
                 + ".e video{opacity:0;transition:opacity .6s ease}.e video.da{opacity:1}"
                 + "#t{position:absolute;z-index:5;left:0;right:0;top:0;padding:6px 10px;color:#fff;font-size:15px;"
                 + "background:linear-gradient(#000a,#0000);font-weight:600;display:flex;align-items:center;gap:8px}#t.leer{display:none}"
+                // Lage des Namens: oben/unten x links/Mitte/rechts; oben rechts mit X (Touch) Platz fuer das X lassen
+                + "#t.bottom{top:auto;bottom:0;background:linear-gradient(#0000,#000a)}#t.center{justify-content:center}"
+                + "#t.right{justify-content:flex-end}#t.right #g{order:2}body.mitx #t.top.right{padding-right:56px}"
                 + "#g{display:none;flex:none;width:26px;height:26px;border-radius:50%;background:#3B82F6;align-items:center;"
                 + "justify-content:center;animation:puls 1.5s ease-out 6}body.klingel #g{display:flex}"
                 + "#g svg{width:17px;height:17px;fill:#fff;transform-origin:50% 12%;animation:wackel 1.5s ease-in-out 6}"
@@ -435,10 +449,12 @@ final class Camera {
                 + "</style></head><body><div id=m>Verbinde …</div><div id=t><span id=g><svg viewBox='0 0 24 24'><path d='"
                 + "M21,19V20H3V19L5,17V11C5,7.9 7.03,5.17 10,4.29C10,4.19 10,4.1 10,4A2,2 0 0,1 12,2A2,2 0 0,1 14,4C14,4.1 14,4.19 "
                 + "14,4.29C16.97,5.17 19,7.9 19,11V17L21,19M14,21A2,2 0 0,1 12,23A2,2 0 0,1 10,21'/></svg></span><span id=n></span></div><script>"
+                + "function lage(l){const [v,h]=l.split('-');t.className=(t.classList.contains('leer')?'leer ':'')+v+' '+h}"
                 + "const B=" + JSONObject.quote(b) + ";let N=" + JSONObject.quote(name) + ",KL=" + klingel + ";const alle=[];"
                 + "const m=document.getElementById('m'),t=document.getElementById('t'),n=document.getElementById('n');"
                 + "function zeige(){n.textContent=N;t.classList.toggle('leer',!N&&!KL);document.body.classList.toggle('klingel',KL)}"   // nur der Name, keine Uhr (Nutzer 2026-11-01)
                 + "function titel(x){N=x;zeige()}function klingel(x){KL=!!x;zeige()}zeige();"
+                + "document.body.classList.toggle('mitx'," + x + ");lage(" + JSONObject.quote(tlage) + ");"
                 + "function bildUrl(K){return B+'/bild?kamera='+encodeURIComponent(K)+'&t='+Date.now()}"
                 + "function abmelden(o){if(o.sid)fetch(B+'/schluss',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kamera:o.K,sitzung:o.sid})});o.sid=''}"
                 + "function stopp(o){o.aus=true;try{o.pc&&o.pc.close()}catch(e){}o.pc=null;abmelden(o);try{o.v.pause();o.v.srcObject=null;o.v.removeAttribute('src')}catch(e){}}"

@@ -309,7 +309,7 @@ async def starten(hass: HomeAssistant, kd) -> Verwalter:
     for p in PLATTFORMEN:
         hass.async_create_task(discovery.async_load_platform(hass, p, DOMAIN, {}, {}))
     from .now_playing import ws_jetzt_get, ws_jetzt_save
-    for fn in (ws_dock_get, ws_dock_save, ws_dock_senden, ws_jetzt_get, ws_jetzt_save):
+    for fn in (ws_dock_get, ws_dock_save, ws_dock_senden, ws_hw_testcode, ws_jetzt_get, ws_jetzt_save):
         websocket_api.async_register_command(hass, fn)
     return v
 
@@ -379,6 +379,33 @@ async def ws_dock_senden(hass: HomeAssistant, connection: websocket_api.ActiveCo
     """Testen aus dem Panel: einen IR-Schritt sofort ueber den gewaehlten Sender schicken."""
     try:
         await ir_senden(hass, msg["sender"], msg["schritt"], connection.context(msg))
+    except (HomeAssistantError, ValueError, TypeError) as err:
+        connection.send_error(msg["id"], "senden", str(err))
+        return
+    connection.send_result(msg["id"], {})
+
+
+@websocket_api.websocket_command({vol.Required("type"): "esphomeremote/hw_testcode",
+                                  vol.Required("geraet"): vol.Match(r"^[a-z0-9_-]{1,40}$"),
+                                  vol.Required("name"): vol.All(str, vol.Length(max=60)),
+                                  vol.Optional("schritt"): vol.Any(dict, None)})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_hw_testcode(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
+    """Dock-Hardware-Test (2026-12-07): gewaehlten IR-Befehl als Testbefehl aufs Testgeraet (Aktion testcode,
+    bleibt dort gespeichert, Taste SW1 sendet ihn). Ohne schritt = zurueck auf den eingebauten Standard."""
+    slug = msg["geraet"].replace("-", "_")
+    try:
+        if msg.get("schritt"):
+            zeiten, f = kodieren(msg["schritt"])
+            if len(zeiten) > 400:
+                raise ServiceValidationError(f"Befehl zu lang für den Test ({len(zeiten)} Zeiten, höchstens 400)")
+            await hass.services.async_call("esphome", f"{slug}_testcode",
+                                           {"zeiten": zeiten, "frequenz": int(f), "name": msg["name"]},
+                                           blocking=True, context=connection.context(msg))
+        else:
+            await hass.services.async_call("esphome", f"{slug}_testcode_standard", {}, blocking=True,
+                                           context=connection.context(msg))
     except (HomeAssistantError, ValueError, TypeError) as err:
         connection.send_error(msg["id"], "senden", str(err))
         return
