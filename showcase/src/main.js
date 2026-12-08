@@ -133,7 +133,7 @@ async function start() {
     let text, punkte;
     if (f === "original" && t.original) {
       punkte = Object.values(t.original);
-      text = "Wie gedruckt: " + t.teile.map((n) => ORIGINAL_NAMEN[n] || n).join(", ");
+      text = "4 Farben (" + t.teile.map((n) => ORIGINAL_NAMEN[n] || n).join(", ") + ")";   // wie der Knopf "4 Farben"
     } else if (t.wie && f === t.wie) {
       const g2 = farbStand[t.wie]?.farbe || TEILE[t.wie].farbe;
       punkte = [g2];
