@@ -220,7 +220,7 @@ async function start() {
     else langsam = 0;
   }
   renderer.setAnimationLoop(bild);
-  window.__showcase = { docking, display, kamera, tour, zerlegen, hotspots, renderer };   // fuer Tests
+  window.__showcase = { docking, display, kamera, tour, zerlegen, hotspots, renderer, teile };   // fuer Tests
 
   $("laden").classList.add("weg");
   const q = new URLSearchParams(location.search);   // ?tour=1 startet direkt die Praesentation

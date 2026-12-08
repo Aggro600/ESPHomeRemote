@@ -5,6 +5,8 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 
 const MM = 0.001;
+// Stand der Modelldateien: bei jedem Neubau (tools/build-models.mjs) aendern, sonst zeigen Browser bis zu 10 min die alten
+const MODELL_STAND = "2026-12-08b";
 
 // Oberflaechen. Die Teile sind 3D-gedruckt; die Farben folgen den Bildern im Hardware-Repository
 // (Gehaeuse schwarz, Abdeckplatte grau, Tasten schwarz mit weissen Symbolen, Dock schwarz). Seit 2026-10-22 ist auch die
@@ -14,7 +16,7 @@ const MATERIAL = {
   gehaeuse: { color: 0x0b0c0e, roughness: 0.62, clearcoat: 0.15, clearcoatRoughness: 0.6 },
   abdeckung: { color: 0x17181b, roughness: 0.66, metalness: 0.05 },
   tasten: { color: 0x101114, roughness: 0.5, clearcoat: 0.25, clearcoatRoughness: 0.45 },
-  tasten_symbole: { color: 0xf2f4f7, roughness: 0.45, emissive: 0xffffff, emissiveIntensity: 0.22 },
+  tasten_symbole: { color: 0xf2f4f7, roughness: 0.4, emissive: 0xf2f4f7, emissiveIntensity: 0.35 },
   taste_mikro: { color: 0x101114, roughness: 0.5, clearcoat: 0.25, clearcoatRoughness: 0.45 },
   taste_rot: { color: 0xb3120f, roughness: 0.4, clearcoat: 0.6, clearcoatRoughness: 0.3 },
   taste_gruen: { color: 0x0f8a2e, roughness: 0.4, clearcoat: 0.6, clearcoatRoughness: 0.3 },
@@ -114,9 +116,9 @@ function fuzzyEinbauen(m, mesh, achse) {
 const EXPLOSION = {
   remote_gehaeuse: [0, 0, -34], remote_platine_platine: [0, 0, -8], remote_platine_bauteil: [0, 0, -8],
   remote_platine_metall: [0, 0, -8], remote_platine_led: [0, 0, -8], remote_platine_ir: [0, 0, -8],
-  remote_platine_display: [0, 0, 10], remote_platine_glas: [0, 0, 16], remote_abdeckung: [0, 0, 26], remote_tasten: [0, 0, 18], remote_taste_aus: [0, 0, 18],
-  remote_tasten_symbole: [0, 0, 18], remote_taste_aus_symbol: [0, 0, 18], remote_taste_mikro: [0, 0, 18], remote_taste_mikro_symbol: [0, 0, 18],
-  remote_taste_rot: [0, 0, 18], remote_taste_gruen: [0, 0, 18], remote_taste_gelb: [0, 0, 18], remote_taste_blau: [0, 0, 18],
+  remote_platine_display: [0, 0, 10], remote_platine_glas: [0, 0, 16], remote_abdeckung: [0, 0, 26], remote_tasten: [0, 0, 10], remote_taste_aus: [0, 0, 10],
+  remote_tasten_symbole: [0, 0, 10], remote_taste_aus_symbol: [0, 0, 10], remote_taste_mikro: [0, 0, 10], remote_taste_mikro_symbol: [0, 0, 10],
+  remote_taste_rot: [0, 0, 10], remote_taste_gruen: [0, 0, 10], remote_taste_gelb: [0, 0, 10], remote_taste_blau: [0, 0, 10],
   dock_schale: [0, 62, 0], dock_platine_platine: [0, 22, 0], dock_platine_bauteil: [0, 22, 0], dock_platine_metall: [0, 22, 0],
   dock_platine_led: [0, 22, 0], dock_platine_ir: [0, 22, 0], dock_boden: [0, -6, 0], dock_taste: [0, 34, -22],
 };
@@ -126,7 +128,7 @@ export const DISPLAY = { b: 43.2, h: 57.6, x: 0, y: 39.36, z: 4.07 };
 
 export async function modelleLaden(basis, display, fortschritt) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  const laden = (name) => new Promise((ok, fehler) => loader.load(`${basis}models/${name}.glb`, ok,
+  const laden = (name) => new Promise((ok, fehler) => loader.load(`${basis}models/${name}.glb?v=${MODELL_STAND}`, ok,
     (e) => e.total && fortschritt?.(name, e.loaded / e.total),
     (e) => fehler(Object.assign(new Error(`models/${name}.glb konnte nicht geladen werden`), { datei: `models/${name}.glb`, ursache: e }))));
   const [r, d] = await Promise.all([laden("remote"), laden("dock")]);
@@ -192,6 +194,8 @@ export function farbeSetzen(teile, teil, hex) {
     if (!m) continue;
     if (wie) m.color.copy(wie);
     else m.color.set(hex === "original" && t.original ? t.original[n] : hex);
+    // Symbole leuchten leicht in ihrer eigenen Farbe (vorher fest weiss: farbige Symbole wirkten blass, 2026-12-08)
+    if (m.name === "tasten_symbole") m.emissive.copy(m.color);
   }
 }
 
