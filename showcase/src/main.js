@@ -160,12 +160,16 @@ async function start() {
     $("listeInhalt").innerHTML = eintraege().map(([g, es]) => `<div class="liste-gruppe">${esc(g)}</div>` + es.map((e) =>
       `<div class="liste-zeile"><span>${esc(e.name)}</span><span class="liste-wert"><span>${esc(e.text)}${e.fuzzy ? '<span class="liste-fuzzy">Fuzzy Skin</span>' : ""}` +
       `${e.hex ? `<small>${esc(e.hex)}</small>` : ""}</span><span class="liste-punkte">${e.punkte.map((h) => `<i class="liste-punkt" style="--f:${esc(h)}"></i>`).join("")}</span></span></div>`).join("")).join("");
+    const ta = $("listeText");
+    ta.value = listeText();
+    ta.rows = Math.min(18, ta.value.split("\n").length);
     kopieren.textContent = "Als Text kopieren";
     if (!liste.open) liste.showModal();
   };
   $("listeKnopf").onclick = listeZeigen;
   $("listeZu").onclick = $("listeSchliessen").onclick = () => liste.close();
   liste.addEventListener("click", (e) => { if (e.target === liste) liste.close(); });   // Klick neben die Karte
+  $("listeText").addEventListener("focus", (e) => e.target.select());   // ein Klick markiert alles   // Klick neben die Karte
   kopieren.onclick = async () => {
     const t = listeText();
     let ok = false;

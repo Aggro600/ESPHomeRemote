@@ -150,6 +150,10 @@ input[type="range"] { width: 100%; accent-color: var(--blau); height: 22px; }
 .liste-punkt { width: 16px; height: 16px; border-radius: 50%; background: var(--f); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25), 0 1px 3px rgba(0, 0, 0, 0.5); }
 .liste-punkt + .liste-punkt { margin-left: -5px; }
 .liste-fuzzy { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 10.5px; color: var(--blau2); border: 1px solid rgba(96, 165, 250, 0.4); }
+.liste-text { padding: 4px 22px 0; }
+.liste-text textarea { display: block; width: 100%; margin-top: 6px; padding: 12px 14px; border: 1px solid var(--rand); border-radius: 12px; resize: vertical;
+  background: rgba(0, 0, 0, 0.28); color: #d7dce4; font: 12px/1.55 ui-monospace, "SF Mono", Menlo, Consolas, monospace; white-space: pre; overflow: auto; }
+.liste-text textarea:focus { outline: 2px solid var(--blau2); outline-offset: 1px; }
 .liste footer { display: flex; gap: 8px; padding: 14px 22px 20px; border-top: 1px dashed rgba(255, 255, 255, 0.14); margin-top: 8px; }
 .liste footer .knopf { flex: 1; }
 
