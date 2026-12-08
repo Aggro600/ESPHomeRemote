@@ -1,6 +1,7 @@
 // OpenRemote Rev6 - 3D-Showcase. Einstieg: Szene, Modelle, Display, Andocken, Bedienung.
 import * as THREE from "three";
 import { szeneBauen } from "./scene.js";
+import { t, SPRACHE, spracheWaehlen, seiteUebersetzen } from "./i18n.js";
 import { modelleLaden, explosionSetzen, TEILE, PALETTE, STANDARD, farbeSetzen, fuzzySetzen } from "./models.js";
 import { Display, schriftenLaden } from "./display.js";
 import { Docking } from "./docking.js";
@@ -22,7 +23,9 @@ function webglDa() {
 }
 
 async function start() {
-  if (!webglDa()) return fehler("Dieser Browser kann kein WebGL. Bitte einen aktuellen Browser verwenden oder die Hardwarebeschleunigung einschalten.");
+  seiteUebersetzen();
+  document.querySelectorAll(".sprachen [data-sprache]").forEach((b) => { b.onclick = () => { if (b.dataset.sprache !== SPRACHE) spracheWaehlen(b.dataset.sprache); }; });
+  if (!webglDa()) return fehler(t("Dieser Browser kann kein WebGL. Bitte einen aktuellen Browser verwenden oder die Hardwarebeschleunigung einschalten."));
   const { renderer, scene, camera, controls } = szeneBauen($("buehne"));
 
   if (!(await schriftenLaden(BASIS))) console.warn("Display-Schriften fehlen (fonts/Audiowide-Regular.ttf, fonts/mdi-subset.ttf) - Ersatzschrift");
@@ -37,8 +40,8 @@ async function start() {
     });
   } catch (e) {
     console.error(e);
-    return fehler(`Die 3D-Modelle fehlen: <code>${e.datei || "models/*.glb"}</code>.\n` +
-      "Sie werden mit „npm run models“ aus den Originaldateien von OpenRemote-Hardware erzeugt " +
+    return fehler(`${t("Die 3D-Modelle fehlen:")} <code>${e.datei || "models/*.glb"}</code>.\n` +
+      t("Sie werden mit „npm run models“ aus den Originaldateien von OpenRemote-Hardware erzeugt ") +
       "(CAD/BuyDisplay LCD/STL, CAD/Dock/STL, CAD/PCB Imports/OpenRemote Rev6 PCB.step, PCB/Dock Rev6/Dock Rev6 PCB Assembly.step).");
   }
   const { remote, dock, teile, flaeche } = modelle;
@@ -79,13 +82,14 @@ async function start() {
   const farbStand = (() => { try { return JSON.parse(localStorage.getItem("showcase_farben") || "{}"); } catch { return {}; } })();
   const merken = () => { try { localStorage.setItem("showcase_farben", JSON.stringify(farbStand)); } catch { /* egal */ } };
   const tafel = $("farbTafel");
+  const tx = t;   // in der Tafel heisst das Teil t
   tafel.innerHTML = Object.entries(TEILE).map(([k, t]) => `<div class="farbteil" data-teil="${k}">
-      <div class="farbkopf"><span>${t.name}</span>
-        ${t.fuzzy ? `<button class="pille klein" data-fuzzy="${k}" aria-pressed="false" title="Strukturierte Oberfläche wie mit der Slicer-Option Fuzzy Skin (nur Außenwände)">Fuzzy Skin</button>` : ""}
-        ${t.original ? `<button class="pille klein" data-teil="${k}" data-hex="original" aria-pressed="false" title="Wie gedruckt: Rot, Grün, Gelb, Blau">4 Farben</button>` : ""}
-        ${t.wie ? `<button class="pille klein" data-teil="${k}" data-hex="${t.wie}" aria-pressed="false" title="Gleiche Farbe wie ${TEILE[t.wie].name}">Wie ${TEILE[t.wie].name}</button>` : ""}
-        <label class="frei" title="Eigene Farbe – gilt für alle ${t.teile.length > 1 ? t.teile.length + " Tasten" : "Teile"}"><input type="color" data-frei="${k}" value="${t.farbe.startsWith("#") ? t.farbe : "#101114"}"></label></div>
-      <div class="farben">${PALETTE.map(([n, h]) => `<button class="farbe" data-teil="${k}" data-hex="${h}" aria-label="${n}" title="${n}" style="--f:${h}"></button>`).join("")}</div>
+      <div class="farbkopf"><span>${tx(t.name)}</span>
+        ${t.fuzzy ? `<button class="pille klein" data-fuzzy="${k}" aria-pressed="false" title="${tx("Strukturierte Oberfläche wie mit der Slicer-Option Fuzzy Skin (nur Außenwände)")}">${tx("Fuzzy Skin")}</button>` : ""}
+        ${t.original ? `<button class="pille klein" data-teil="${k}" data-hex="original" aria-pressed="false" title="${tx("Wie gedruckt: Rot, Grün, Gelb, Blau")}">${tx("4 Farben")}</button>` : ""}
+        ${t.wie ? `<button class="pille klein" data-teil="${k}" data-hex="${t.wie}" aria-pressed="false" title="${tx("Gleiche Farbe wie")} ${tx(TEILE[t.wie].name)}">${tx("Wie")} ${tx(TEILE[t.wie].name)}</button>` : ""}
+        <label class="frei" title="${tx("Eigene Farbe – gilt für alle")} ${t.teile.length > 1 ? t.teile.length + " " + tx("Tasten") : tx("Teile")}"><input type="color" data-frei="${k}" value="${t.farbe.startsWith("#") ? t.farbe : "#101114"}"></label></div>
+      <div class="farben">${PALETTE.map(([n, h]) => `<button class="farbe" data-teil="${k}" data-hex="${h}" aria-label="${tx(n)}" title="${tx(n)}" style="--f:${h}"></button>`).join("")}</div>
     </div>`).join("");
   const farbe = (k, hex) => {
     farbeSetzen(teile, k, hex);
@@ -111,59 +115,62 @@ async function start() {
     merken();
   });
   tafel.addEventListener("input", (e) => { if (e.target.dataset.frei) { farbe(e.target.dataset.frei, e.target.value); merken(); } });
-  for (const [k, t] of Object.entries(TEILE)) {
-    farbe(k, farbStand[k]?.farbe || t.farbe);
-    if (t.fuzzy) fuzzy(k, !!farbStand[k]?.fuzzy);
+  // Erster Besuch (nichts gemerkt): die Standardeinstellung; "wie"-Teile zuletzt, damit sie die richtige Farbe uebernehmen
+  for (const k of Object.keys(TEILE).sort((a, b) => (TEILE[a].wie ? 1 : 0) - (TEILE[b].wie ? 1 : 0))) {
+    const t = TEILE[k];
+    farbe(k, farbStand[k]?.farbe || STANDARD[k]?.farbe || t.farbe);
+    if (t.fuzzy) fuzzy(k, farbStand[k]?.fuzzy ?? !!STANDARD[k]?.fuzzy);
   }
 
   // Farbliste (2026-12-08, Nutzer: "wie eine kleine Bestell- oder Auftragsliste" zum Kopieren)
-  const ORIGINAL_NAMEN = { remote_taste_rot: "Rot", remote_taste_gruen: "Grün", remote_taste_gelb: "Gelb", remote_taste_blau: "Blau" };
+  const ORIGINAL_NAMEN = { remote_taste_rot: t("Rot"), remote_taste_gruen: t("Grün"), remote_taste_gelb: t("Gelb"), remote_taste_blau: t("Blau") };
   const farbName = (hex, standard = false) => {   // Palettenname, sonst naechste Palettenfarbe mit "≈" bzw. "Eigene Farbe"
     const h = hex.toLowerCase(), p = PALETTE.find(([, x]) => x.toLowerCase() === h);
-    if (p) return p[0];
+    if (p) return t(p[0]);
     const rgb = (x) => [1, 3, 5].map((i) => parseInt(x.slice(i, i + 2), 16));
     const [r, g, b] = rgb(h);
     let best = null, d0 = Infinity;
     for (const [n, x] of PALETTE) { const [r2, g2, b2] = rgb(x); const d = Math.hypot(r - r2, g - g2, b - b2); if (d < d0) { d0 = d; best = n; } }
-    return d0 < 28 || standard ? best : "Eigene Farbe";   // Standardfarbe eines Teils: immer der naechste Name
+    return d0 < 28 || standard ? t(best) : t("Eigene Farbe");   // Standardfarbe eines Teils: immer der naechste Name
   };
-  const GRUPPEN = [["Fernbedienung", ["rueckseite", "front", "tasten", "symbole", "mikro_symbol", "farbtasten", "aus", "aus_symbol"]], ["Dockingstation", ["dock"]]];
+  const tt = t;   // in eintraege() heisst das Teil t
+  const GRUPPEN = [[t("Fernbedienung"), ["rueckseite", "front", "tasten", "symbole", "mikro_symbol", "farbtasten", "aus", "aus_symbol"]], [t("Dockingstation"), ["dock"]]];
   const eintraege = () => GRUPPEN.map(([g, ks]) => [g, ks.filter((k) => TEILE[k]).map((k) => {
     const t = TEILE[k], f = farbStand[k]?.farbe || t.farbe;
     let text, punkte;
     if (f === "original" && t.original) {
       punkte = Object.values(t.original);
-      text = "4 Farben (" + t.teile.map((n) => ORIGINAL_NAMEN[n] || n).join(", ") + ")";   // wie der Knopf "4 Farben"
+      text = tt("4 Farben") + " (" + t.teile.map((n) => ORIGINAL_NAMEN[n] || n).join(", ") + ")";   // wie der Knopf "4 Farben"
     } else if (t.wie && f === t.wie) {
       const g2 = farbStand[t.wie]?.farbe || TEILE[t.wie].farbe;
       punkte = [g2];
-      text = `Wie ${TEILE[t.wie].name} (${farbName(g2)})`;
+      text = `${tt("Wie")} ${tt(TEILE[t.wie].name)} (${farbName(g2)})`;
     } else { punkte = [f]; text = farbName(f, f === t.farbe); }
     const hex = punkte.length === 1 ? punkte[0].toUpperCase() : "";
-    return { name: t.name, text, hex, punkte, fuzzy: !!(t.fuzzy && farbStand[k]?.fuzzy) };
+    return { name: tt(t.name), text, hex, punkte, fuzzy: !!(t.fuzzy && farbStand[k]?.fuzzy) };
   })]);
-  const datum = () => new Date().toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
+  const datum = () => new Date().toLocaleDateString(SPRACHE === "en" ? "en-US" : "de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
   const listeText = () => {
-    const z = [`OpenRemote Rev6 + Dock – Farbauswahl (${datum()})`, ""];
+    const z = [`OpenRemote Rev6 + Dock – ${t("Farbauswahl")} (${datum()})`, ""];
     for (const [g, es] of eintraege()) {
       z.push(g);
-      for (const e of es) z.push(`  • ${(e.name + ":").padEnd(18)} ${e.text}${e.hex ? " " + e.hex : ""}${e.fuzzy ? ", Fuzzy Skin" : ""}`);
+      for (const e of es) z.push(`  • ${(e.name + ":").padEnd(20)} ${e.text}${e.hex ? " " + e.hex : ""}${e.fuzzy ? ", " + t("Fuzzy Skin") : ""}`);
       z.push("");
     }
-    z.push(`Zusammengestellt im 3D-Showcase: ${location.origin}${location.pathname}`);
+    z.push(`${t("Zusammengestellt im 3D-Showcase:")} ${location.origin}${location.pathname}`);
     return z.join("\n");
   };
   const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   const liste = $("liste"), kopieren = $("listeKopieren");
   const listeZeigen = () => {
-    $("listeDatum").textContent = `Farbauswahl vom ${datum()}`;
+    $("listeDatum").textContent = `${t("Farbauswahl vom")} ${datum()}`;
     $("listeInhalt").innerHTML = eintraege().map(([g, es]) => `<div class="liste-gruppe">${esc(g)}</div>` + es.map((e) =>
-      `<div class="liste-zeile"><span>${esc(e.name)}</span><span class="liste-wert"><span>${esc(e.text)}${e.fuzzy ? '<span class="liste-fuzzy">Fuzzy Skin</span>' : ""}` +
+      `<div class="liste-zeile"><span>${esc(e.name)}</span><span class="liste-wert"><span>${esc(e.text)}${e.fuzzy ? `<span class="liste-fuzzy">${t("Fuzzy Skin")}</span>` : ""}` +
       `${e.hex ? `<small>${esc(e.hex)}</small>` : ""}</span><span class="liste-punkte">${e.punkte.map((h) => `<i class="liste-punkt" style="--f:${esc(h)}"></i>`).join("")}</span></span></div>`).join("")).join("");
     const ta = $("listeText");
     ta.value = listeText();
     ta.rows = Math.min(18, ta.value.split("\n").length);
-    kopieren.textContent = "Als Text kopieren";
+    kopieren.textContent = t("Als Text kopieren");
     if (!liste.open) liste.showModal();
   };
   $("listeKnopf").onclick = listeZeigen;
@@ -191,8 +198,8 @@ async function start() {
       try { ok = document.execCommand("copy"); } catch { ok = false; }
       ta.remove();
     }
-    kopieren.textContent = ok ? "✓ Kopiert" : "Kopieren ging nicht";
-    setTimeout(() => { kopieren.textContent = "Als Text kopieren"; }, 2200);
+    kopieren.textContent = ok ? t("✓ Kopiert") : t("Kopieren ging nicht");
+    setTimeout(() => { kopieren.textContent = t("Als Text kopieren"); }, 2200);
   };
 
   function zuruecksetzen() {
@@ -259,8 +266,8 @@ async function start() {
   let statusSig = "";
   function statusZeigen() {
     const z = display.zustand;
-    const text = docking.unterwegs ? (docking.ziel ? "Wird eingesetzt …" : "Wird herausgenommen …")
-      : docking.imDock ? (z.laedt ? "Im Dock · lädt" : "Im Dock · voll") : docking.kabel ? "Kontakt · lädt" : "Frei";
+    const text = t(docking.unterwegs ? (docking.ziel ? "Wird eingesetzt …" : "Wird herausgenommen …")
+      : docking.imDock ? (z.laedt ? "Im Dock · lädt" : "Im Dock · voll") : docking.kabel ? "Kontakt · lädt" : "Frei");
     const sig = `${text}|${Math.round(z.akku)}|${docking.ziel}`;
     if (sig === statusSig) return;
     statusSig = sig;
@@ -269,7 +276,7 @@ async function start() {
     $("akkuBalken").style.width = `${z.akku}%`;
     status.classList.toggle("laedt", z.laedt);
     status.classList.toggle("dock", docking.imDock && !z.laedt);
-    dockKnopf.textContent = docking.ziel ? "Abdocken" : "Andocken";
+    dockKnopf.textContent = t(docking.ziel ? "Abdocken" : "Andocken");
   }
 
   // ---------------------------------------------------------------- Bildschleife

@@ -3,6 +3,7 @@
 // Der Punkt folgt dem Versatz seines Teils in der Explosionsansicht. (Die Knoten selbst tragen wegen der
 // Quantisierung eine eigene Skalierung - deshalb nicht im Knoten-Koordinatensystem rechnen.)
 import * as THREE from "three";
+import { t } from "./i18n.js";
 
 const MM = 0.001;
 const PUNKTE = [
@@ -27,7 +28,8 @@ const PUNKTE = [
 export class Hotspots {
   constructor(wurzel, camera, teile, waehlen) {
     Object.assign(this, { wurzel, camera });
-    this.liste = PUNKTE.filter((h) => teile[h.teil]).map((h, i) => {
+    this.liste = PUNKTE.filter((h) => teile[h.teil]).map((h0, i) => {
+      const h = { ...h0, titel: t(h0.titel), text: t(h0.text), schluessel: h0.titel };   // schluessel: deutscher Titel (Tour)
       const el = document.createElement("button");
       el.className = "hotspot";
       el.dataset.nr = i + 1;

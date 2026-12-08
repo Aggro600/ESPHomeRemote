@@ -5,6 +5,7 @@
 //   Dock-Seite  = dockanz::aufbauen() in open-remote-dock.h ("Smart Display", cur_page 50)
 // Gezeichnet wird in 3-facher Aufloesung, alle Masse unten sind Display-Pixel.
 import * as THREE from "three";
+import { t as tr, SPRACHE, TAGE_EN, MONATE_EN, KTAGE_EN } from "./i18n.js";
 
 const B = 240, H = 320, S = 3;
 const F = {
@@ -17,16 +18,16 @@ const MDI = {
   wetter: { "weather-partly-cloudy": 0xF0595, "weather-sunny": 0xF0599, "weather-night": 0xF0594, "weather-cloudy": 0xF0590 },
 };
 const zeichen = (cp) => String.fromCodePoint(cp);
-const TAGE = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
-const MONATE = ["Jan", "Feb", "März", "Apr", "Mai", "Juni", "Juli", "Aug", "Sep", "Okt", "Nov", "Dez"];
-const KTAGE = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+const TAGE = SPRACHE === "en" ? TAGE_EN : ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
+const MONATE = SPRACHE === "en" ? MONATE_EN : ["Jan", "Feb", "März", "Apr", "Mai", "Juni", "Juli", "Aug", "Sep", "Okt", "Nov", "Dez"];
+const KTAGE = SPRACHE === "en" ? KTAGE_EN : ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 
 // Beispieldaten (im Geraet kommen sie aus Home Assistant: anzeige.py, GET /api/esphomeremote/anzeige/<geraet>)
 export const BEISPIEL = {
-  aktivitaeten: ["TV", "Musik", "Kino", "Spiele"],
+  aktivitaeten: ["TV", tr("Musik"), tr("Kino"), tr("Spiele")],
   aktiv: 0,
   player: { titel: "Midnight City", kuenstler: "M83", fortschritt: 0.38 },
-  wetter: { i: "weather-partly-cloudy", t: 17, z: "Teils bewölkt", h: 19, l: 11 },
+  wetter: { i: "weather-partly-cloudy", t: 17, z: tr("Teils bewölkt"), h: 19, l: 11 },
   raum: { t: 21.5, f: 46 },
 };
 
@@ -172,7 +173,7 @@ export class Display {
     this.rechteck(25, ky + kh - 3 - 4 - 2, 190, 4, 2, F.grau);                          // home_media_bar
     this.rechteck(25, ky + kh - 3 - 4 - 2, 190 * d.player.fortschritt, 4, 2, F.rot);
     // Menue / Apps: BOTTOM_MID x -+54, y -46, 104 x 44 -> y 218..262
-    for (const [t, mx] of [["Menü", 66], ["Apps", 174]]) {
+    for (const [t, mx] of [[tr("Menü"), 66], ["Apps", 174]]) {
       this.rechteck(mx - 52, 218, 104, 44, 12, F.karte);
       this.textMitte(t, mx, 240 - 15 * 0.62, 15, F.text);
     }
@@ -210,7 +211,7 @@ export class Display {
   // ---------------------------------------------------------------- Dock-Seite (dockanz::aufbauen)
   dockseite() {
     const z = this.zustand, d = z.daten, jetzt = new Date();
-    this.textMitte(`${TAGE[jetzt.getDay()]}, ${jetzt.getDate()}. ${MONATE[jetzt.getMonth()]}`, 120, 12, 15, F.muted);
+    this.textMitte(SPRACHE === "en" ? `${TAGE[jetzt.getDay()]}, ${MONATE[jetzt.getMonth()]} ${jetzt.getDate()}` : `${TAGE[jetzt.getDay()]}, ${jetzt.getDate()}. ${MONATE[jetzt.getMonth()]}`, 120, 12, 15, F.muted);
     this.textMitte(`${String(jetzt.getHours()).padStart(2, "0")}:${String(jetzt.getMinutes()).padStart(2, "0")}`, 120, 34, 48, F.text);
     // Wetter: Reihe (Abstand 10) aus Symbol und Spalte (Temperatur ueber Beschreibung, Abstand 2), mittig bei y 102
     const w = d.wetter, ico = zeichen(MDI.wetter[w.i] ?? 0xF0590);
@@ -235,14 +236,14 @@ export class Display {
     const termine = this.termine();
     const kh = termine.length === 0 ? 26 : 8 + termine.length * 28;
     this.rechteck(10, 190, 220, kh, 10, F.karte);
-    if (!termine.length) this.textMitte("Keine Termine", 120, 196, 13, F.blau);
+    if (!termine.length) this.textMitte(tr("Keine Termine"), 120, 196, 13, F.blau);
     termine.forEach(([tag, zeit, titel], i) => {
       this.textMitte(`${tag}  ${zeit}`, 120, 196 + i * 28, 13, F.blau, undefined, 204);
       this.textMitte(titel, 120, 196 + i * 28 + 13, 13, F.text, undefined, 204);
     });
     // Laden: Symbol + Text mittig bei y 288, Balken 240 x 8 am unteren Rand
     const pct = Math.round(z.akku);
-    const txt = z.kabel && z.laedt ? `Lädt · ${pct} %` : z.kabel || pct >= 99 ? `Voll · ${pct} %` : `Akku · ${pct} %`;
+    const txt = z.kabel && z.laedt ? `${tr("Lädt")} · ${pct} %` : z.kabel || pct >= 99 ? `${tr("Voll")} · ${pct} %` : `${tr("Akku")} · ${pct} %`;
     const li = zeichen(z.kabel && z.laedt ? MDI.akkuLaedt : MDI.akkuVoll);
     const lw = this.breite(li, 18, "MDI") + 6 + this.breite(txt, 13);
     x = 120 - lw / 2;
@@ -255,7 +256,8 @@ export class Display {
   // Beispieltermine relativ zu heute, im Format von anzeige.py ("Heute"/"Morgen"/"Mo 20.10.", Zeit, Titel)
   termine() {
     const h = new Date(), in2 = new Date(h.getTime() + 2 * 864e5);
-    return [["Heute", "18:30", "Training"], ["Morgen", "ganztägig", "Müllabfuhr"], [`${KTAGE[(in2.getDay() + 6) % 7]} ${in2.getDate()}.${in2.getMonth() + 1}.`, "09:00", "Werkstatt"]];
+    const datum = SPRACHE === "en" ? `${KTAGE[(in2.getDay() + 6) % 7]} ${in2.getMonth() + 1}/${in2.getDate()}` : `${KTAGE[(in2.getDay() + 6) % 7]} ${in2.getDate()}.${in2.getMonth() + 1}.`;
+    return [[tr("Heute"), "18:30", tr("Training")], [tr("Morgen"), tr("ganztägig"), tr("Müllabfuhr")], [datum, "09:00", tr("Werkstatt")]];
   }
 
   // ---------------------------------------------------------------- Ablauf

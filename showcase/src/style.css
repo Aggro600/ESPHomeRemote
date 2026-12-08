@@ -157,6 +157,16 @@ input[type="range"] { width: 100%; accent-color: var(--blau); height: 22px; }
 .liste footer { display: flex; gap: 8px; padding: 14px 22px 20px; border-top: 1px dashed rgba(255, 255, 255, 0.14); margin-top: 8px; }
 .liste footer .knopf { flex: 1; }
 
+/* Sprache (2026-12-09): Flaggen im Kopf */
+.sprachen { display: inline-flex; gap: 2px; margin-top: 10px; padding: 3px; border-radius: 999px; background: var(--glas); border: 1px solid var(--rand);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); pointer-events: auto; }
+.sprachen button { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 5px; border: 0; border-radius: 999px; background: none;
+  color: var(--leise); font: 600 11.5px var(--schrift); letter-spacing: 0.06em; cursor: pointer; transition: all 0.2s; }
+.sprachen svg { width: 22px; height: 14px; border-radius: 3px; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.18); opacity: 0.55; transition: opacity 0.2s; }
+.sprachen button:hover svg, .sprachen button[aria-pressed="true"] svg { opacity: 1; }
+.sprachen button[aria-pressed="true"] { color: var(--text); background: rgba(59, 130, 246, 0.2); }
+.sprachen button:focus-visible { outline: 2px solid var(--blau2); outline-offset: 1px; }
+
 /* Fuss */
 .fuss { position: fixed; left: 20px; right: 340px; bottom: max(14px, env(safe-area-inset-bottom)); display: flex; justify-content: space-between; gap: 16px; color: var(--leise); font-size: 12px; pointer-events: none; }
 .fuss a { color: #b9c3d3; pointer-events: auto; }

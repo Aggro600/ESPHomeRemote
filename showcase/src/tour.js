@@ -1,5 +1,6 @@
 // Automatische Praesentation: Schritte mit Kamerafahrt, Aktion und Untertitel. Jede Bedienung beendet sie.
 import * as THREE from "three";
+import { t } from "./i18n.js";
 
 const SCHRITTE = [
   { dauer: 5, titel: "OpenRemote Rev6", unter: "Aus den Original-CAD-Daten: Gehäuse, Abdeckplatte, Tasten, Platine mit Display", an: (k) => { k.docking.abdocken(); k.zerlegen(false); k.kamera.preset("start"); } },
@@ -20,7 +21,7 @@ export class Tour {
     this.hotspots = null;
   }
   fokus(titel, abstand) {
-    const h = window.__showcase?.hotspots?.liste.find((x) => x.titel === titel);
+    const h = window.__showcase?.hotspots?.liste.find((x) => x.schluessel === titel);
     if (h) this.kamera.fokus(h.weltPunkt(), h.weltNormale(), abstand ?? h.abstand);
   }
   start() {
@@ -28,21 +29,21 @@ export class Tour {
     this.laeuft = true;
     this.i = -1;
     this.rest = 0;
-    this.knopf.textContent = "■ Stoppen";
+    this.knopf.textContent = t("■ Stoppen");
     this.weiter();
   }
   stopp() {
     if (!this.laeuft) return;
     this.laeuft = false;
     this.untertitel.hidden = true;
-    this.knopf.textContent = "▶ Starten";
+    this.knopf.textContent = t("▶ Starten");
   }
   umschalten() { this.laeuft ? this.stopp() : this.start(); }
   weiter() {
     this.i = (this.i + 1) % SCHRITTE.length;
     const s = SCHRITTE[this.i];
     this.rest = s.dauer;
-    this.untertitel.innerHTML = `${s.titel}<small>${s.unter}</small>`;
+    this.untertitel.innerHTML = `${t(s.titel)}<small>${t(s.unter)}</small>`;
     this.untertitel.hidden = false;
     this.untertitel.style.animation = "none";
     void this.untertitel.offsetWidth;
