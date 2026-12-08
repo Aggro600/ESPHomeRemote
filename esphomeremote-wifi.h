@@ -59,6 +59,9 @@ inline std::string g_aktiv_grund = "Wartung";   // Grund des laufenden Fensters 
 inline uint32_t g_still_bis = 0;
 inline std::string g_zustand = "aus";   // aus | immer | geht aus | <Grund> (dann g_rest Sekunden)
 inline uint32_t g_rest = 0;
+// WLAN-Einschaltungen je Grund (2026-12-08, Nutzer: wie oft Notanker/Uhrzeit wirklich anspringen). Nur mit dem
+// Entwicklermodus gesetzt (remote-dev-tests.yaml), geht dann im Dock-Stand als "z" an HA. Leer = aus.
+inline std::string g_ein_text;
 inline void fenster(uint32_t sek, const char *grund) { g_fenster_s = sek; g_fenster_grund = grund; }
 // Kurzname fuer die Kachel der Schnelleinstellungen
 inline const char *kurz(const std::string &g) {
@@ -82,6 +85,51 @@ inline void bedarf(uint32_t ms, const char *grund) {
 }
 inline bool bedarf_aktiv() { return g_bedarf_bis != 0 && (int32_t) (esphome::millis() - g_bedarf_bis) < 0; }
 }  // namespace wlan_zugriff
+
+// WLAN-Einschaltungen je Grund (2026-12-08): nur benutzt vom Entwickler-Paket (remote-dev-tests.yaml, interval), sonst
+// wird nichts davon gebaut. RTC-Speicher: bleibt ueber Tiefschlaf und Neustart, weg erst ohne Strom.
+#include <algorithm>
+#include <ctime>
+#include "esp_attr.h"
+namespace wlan_zaehler {
+struct Eintrag { char n[24]; uint16_t c; };
+static const int MAX = 12;
+static RTC_NOINIT_ATTR Eintrag g_e[MAX];
+static RTC_NOINIT_ATTR uint32_t g_magic;
+static RTC_NOINIT_ATTR uint32_t g_seit;
+inline bool neu = false;
+inline bool ok() { return g_magic == 0x57A1C0DEu; }
+inline void reset() { memset(g_e, 0, sizeof(g_e)); g_seit = 0; g_magic = 0x57A1C0DEu; wlan_zugriff::g_ein_text.clear(); neu = true; }
+inline std::string text() {
+  if (!ok()) reset();
+  if (g_seit == 0 && ::time(nullptr) > 1700000000) g_seit = (uint32_t) ::time(nullptr);
+  int idx[MAX], n = 0;
+  for (int i = 0; i < MAX; i++) if (g_e[i].c) idx[n++] = i;
+  std::sort(idx, idx + n, [](int a, int b) { return g_e[a].c > g_e[b].c; });
+  std::string t;
+  for (int k = 0; k < n; k++) {
+    char b[40]; snprintf(b, sizeof(b), "%s%s %u", t.empty() ? "" : ", ", g_e[idx[k]].n, (unsigned) g_e[idx[k]].c);
+    if (t.size() + strlen(b) > 200) break;
+    t += b;
+  }
+  if (t.empty()) t = "keine";
+  if (g_seit) { time_t s = g_seit; struct tm lt; localtime_r(&s, &lt); char b[32]; strftime(b, sizeof(b), " (seit %d.%m. %H:%M)", &lt); t += b; }
+  wlan_zugriff::g_ein_text = t;
+  return t;
+}
+inline void zaehlen(const char *grund) {
+  if (!ok()) reset();
+  int frei = -1;
+  for (int i = 0; i < MAX; i++) {
+    if (g_e[i].c && strncmp(g_e[i].n, grund, sizeof(g_e[i].n) - 1) == 0) { if (g_e[i].c < 65535) g_e[i].c++; frei = -2; break; }
+    if (!g_e[i].c && frei == -1) frei = i;
+  }
+  if (frei == -1) { strncpy(g_e[MAX - 1].n, "andere", sizeof(g_e[0].n)); frei = -3; g_e[MAX - 1].c++; }
+  if (frei >= 0) { strncpy(g_e[frei].n, grund, sizeof(g_e[frei].n) - 1); g_e[frei].n[sizeof(g_e[frei].n) - 1] = 0; g_e[frei].c = 1; }
+  text();
+  neu = true;
+}
+}  // namespace wlan_zaehler
 
 // Funkweg-Anzeige der Schnelleinstellungen (2026-10-31): Bluetooth-Geraete der Docks aus dem Dock-Stand ("bt",
 // HA zustand.py): Dock -> Plaetze [Name, verbunden]. Index = Platz am Dock. Leer = (noch) nichts bekannt.

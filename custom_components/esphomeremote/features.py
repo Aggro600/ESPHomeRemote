@@ -338,6 +338,12 @@ class Funktionen:
                     k["kameras"].pop(e, None)
                 elif isinstance(v, dict):
                     k["kameras"][e] = {"name": str(v.get("name") or "")[:40], "src": str(v.get("src") or "")[:80]}
+                    # Fortschritts-Leiste im Kamerabild (2026-12-08, Nutzer: 3D-Drucker "wie lange noch"): Timer oder
+                    # Endzeit-/Restzeit-Sensor, Lage oben/unten - die Seite im Overlay holt sie selbst (tv_camera /leiste)
+                    le = str(v.get("leiste") or "").strip()
+                    if re.fullmatch(r"(timer|sensor)\.[a-z0-9_]{1,100}", le):
+                        k["kameras"][e]["leiste"] = le
+                        k["kameras"][e]["leiste_lage"] = "top" if v.get("leiste_lage") == "top" else "bottom"
 
     @callback
     def _kamera_zustand(self) -> None:

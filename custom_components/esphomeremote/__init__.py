@@ -38,7 +38,7 @@ from homeassistant.util import dt as dt_util
 from .defaults import EINST_STANDARD, default_config, default_menu
 from .settings import EINST_SEITEN
 from .mirror import Spiegel, validate_ents
-from .widgets import BildView, WetterCache, timer_eintrag, wetter_eintrag
+from .widgets import BildView, WetterCache, countdown_eintrag, countdown_quelle, timer_eintrag, wetter_eintrag
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -1330,6 +1330,8 @@ class StatesView(HomeAssistantView):
                 eintrag += wetter_eintrag(self.wetter, st)
             elif e.startswith("timer."):   # Widget Timer: Restzeit, Dauer, Name
                 eintrag += timer_eintrag(st)
+            elif countdown_quelle(hass, st):   # Widget Timer mit Endzeit-/Restzeit-Sensor (2026-12-08, 3D-Drucker)
+                eintrag += countdown_eintrag(hass, st)
             elif e.startswith("light."):   # Licht-Widget (2026-10-29): Farbe, Farbtemperatur, Faehigkeiten, Name
                 from .light_widget import licht_eintrag   # noqa: PLC0415
                 eintrag += licht_eintrag(st)

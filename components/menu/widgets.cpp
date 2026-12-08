@@ -582,16 +582,27 @@ void Menue::widget_tick_() {
         auto zahl = [&](const char *k) { auto x = z.attr.find(PStr(k)); return x != z.attr.end() ? atoi(x->second.c_str()) : 0; };
         int rest = zahl("rest");
         const int dauer = zahl("dauer");
-        if (z.state == "active") rest = std::max(0, rest - (int) ((millis() - z.pos_ms) / 1000));
-        if (rest >= 3600) snprintf(b, sizeof(b), "%d:%02d:%02d", rest / 3600, rest / 60 % 60, rest % 60);
+        // Countdown aus einem Endzeit-/Restzeit-Sensor (2026-12-08): laeuft, solange Restzeit da ist
+        auto cdx = z.attr.find(PStr("cd"));
+        const bool cd = cdx != z.attr.end() && cdx->second == "1";
+        const bool laeuft = cd ? rest > 0 : z.state == "active";
+        if (laeuft) rest = std::max(0, rest - (int) ((millis() - z.pos_ms) / 1000));
+        if (cd && rest <= 0) snprintf(b, sizeof(b), "%s", "Fertig");
+        else if (rest >= 3600) snprintf(b, sizeof(b), "%d:%02d:%02d", rest / 3600, rest / 60 % 60, rest % 60);
         else snprintf(b, sizeof(b), "%d:%02d", rest / 60, rest % 60);
         lv_label_set_text(it.wo[WR_T_ZEIT], b);
-        lv_obj_set_style_text_color(it.wo[WR_T_ZEIT], lv_color_hex(z.state == "active" ? C_TEXT : C_GRAU), 0);
-        if (it.wo[WR_T_BAR] != nullptr) lv_bar_set_value(it.wo[WR_T_BAR], dauer > 0 ? (dauer - rest) * 1000 / dauer : 0, LV_ANIM_OFF);
-        if (it.wo[WR_T_NAME] != nullptr && !*(it.j["label"] | "")) {
+        lv_obj_set_style_text_color(it.wo[WR_T_ZEIT], lv_color_hex(laeuft ? C_TEXT : C_GRAU), 0);
+        if (it.wo[WR_T_BAR] != nullptr)
+          lv_bar_set_value(it.wo[WR_T_BAR], cd && rest <= 0 && dauer > 0 ? 1000 : dauer > 0 ? std::max(0, (dauer - rest)) * 1000 / dauer : 0, LV_ANIM_OFF);
+        if (it.wo[WR_T_NAME] != nullptr && (cd || !*(it.j["label"] | ""))) {
           auto n = z.attr.find(PStr("name"));
-          std::string t = n != z.attr.end() ? n->second.c_str() : "Timer";
-          if (z.state == "paused") t += " · Pause";
+          const char *lb = it.j["label"] | "";
+          std::string t = *lb ? lb : (n != z.attr.end() ? n->second.c_str() : "Timer");
+          if (cd) {   // "3D-Drucker · fertig 18:17"
+            auto en = z.attr.find(PStr("ende"));
+            if (laeuft && en != z.attr.end() && !en->second.empty()) t += std::string(" · fertig ") + en->second.c_str();
+            else if (!laeuft) t += " · fertig";
+          } else if (z.state == "paused") t += " · Pause";
           else if (z.state == "idle") t += " · aus";
           lv_label_set_text(it.wo[WR_T_NAME], t.c_str());
         }
@@ -674,6 +685,7 @@ void Menue::widget_ausloesen_(Item &it, int richtung) {
   const char *e = it.wart == W_KOMBI ? (it.j["me"] | "") : (it.j["entity"] | "");
   if (!*e) return;
   if (it.wart == W_TIMER) {
+    if (strncmp(e, "timer.", 6) != 0) { abf_ab_ = millis() + 700; return; }   // Countdown-Sensor: nichts zu schalten
     auto f = zustand_cache_.find(PStr(e));
     const bool laeuft = f != zustand_cache_.end() && f->second.state == "active";
     tk_->ha_aufruf(laeuft ? "timer.pause" : "timer.start", {{"entity_id", e}});

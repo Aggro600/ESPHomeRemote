@@ -1,12 +1,29 @@
 # What's new · Was ist neu
 
+## 2026.12.8.2 (2026-12-08)
+
+- **Countdown widget:** the timer widget also shows sensors with an end time or duration (e.g. a 3D printer): remaining time, "done HH:MM" and a progress bar; "Done" when finished
+- **Camera popup:** progress bar per camera, set in the configurator (timer or sensor as source, top/bottom) – remaining time, end time and percent in a floating glass panel with a fine bar; compact in the small popup size
+- **Developer firmware:** counter of Wi-Fi switch-ons per reason (sensor "Wi-Fi switch-ons", reset service); voice recording buffer and the "dump log buffer"/"dump voice recordings" buttons only with the developer firmware switched on
+- **3D showcase:** colour for the microphone symbol, dock button in the dock colour, exploded view with the keys behind the cover plate, stronger symbol colours
+- Streamer app 1.29
+
+<details><summary>Deutsch</summary>
+
+- **Countdown-Widget:** Timer-Widget zeigt auch Sensoren mit Endzeit oder Dauer (z. B. 3D-Drucker): Restzeit, „fertig HH:MM“ und Fortschrittsleiste; nach Ablauf „Fertig“
+- **Kamera-Popup:** Fortschrittsleiste je Kamera im Konfigurator einstellbar (Timer oder Sensor als Quelle, oben/unten) – Restzeit, Endzeit und Prozent in einem schwebenden Glasfeld mit feiner Leiste; in der kleinen Popup-Größe kompakt
+- **Entwickler-Firmware:** Zähler der WLAN-Einschaltungen je Grund (Sensor „WLAN-Einschaltungen“, Dienst zum Zurücksetzen); Sprachaufnahme-Puffer und die Knöpfe „Protokoll-Puffer ausgeben“/„Sprachaufnahmen ausgeben“ nur noch mit eingeschalteter Entwickler-Firmware
+- **3D-Showcase:** Farbe für das Mikrofon-Symbol wählbar, Dock-Taste in Dockfarbe, Explosionsansicht mit Tasten hinter der Abdeckung, kräftigere Symbolfarben
+- Streamer-App 1.29
+
+</details>
+
 ## 2026.12.8.1 (2026-12-08)
 
 - **TV notice (`tv_notice`):** Audiowide font like on the remote, the card width follows the text, text shown exactly as sent (line breaks, up to 8 lines); without `icon` no icon circle any more
 - **Camera popup:** position of the camera name selectable (`titel_lage`, default top right)
 - **Configurator › Workshop:** streamer cards start collapsed, remote and dock cards can be collapsed
 - **Hardware test (self-built boards):** IR test command selectable in the configurator (remote and dock), the dock hardware test is detected
-- Streamer app 1.24
 - Streamer app 1.25
 
 <details><summary>Deutsch</summary>
@@ -15,7 +32,6 @@
 - **Kamera-Popup:** Lage des Kameranamens im Bild wählbar (`titel_lage`, Standard oben rechts)
 - **Konfigurator › Werkstatt:** Streamer-Karten starten zugeklappt, Remote- und Dock-Karten lassen sich einklappen
 - **Hardware-Test (Platinen-Selbstbau):** IR-Testbefehl im Konfigurator wählbar (Remote und Dock), Dock-Hardware-Test wird erkannt
-- Streamer-App 1.24
 - Streamer-App 1.25
 
 </details>

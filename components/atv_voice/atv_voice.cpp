@@ -1003,6 +1003,7 @@ void AtvVoice::set_ruhe(bool ruhe) {
 }
 
 void AtvVoice::aufn_start_() {
+  if (!this->aufn_an_) { this->aufn_laeuft_ = false; return; }
   this->aufn_akt_ = (uint8_t) ((this->aufn_akt_ + 1) % AUFN_ANZ);
   Aufn &a = this->aufn_[this->aufn_akt_];
   if (a.d == nullptr) a.d = (uint8_t *) heap_caps_malloc(AUFN_BYTES, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);

@@ -59,7 +59,7 @@ esphome:
   friendly_name: ${friendly_name}
   project:   # Version: setzt tools/release.py, der Konfigurator vergleicht sie mit der Integration (Update-Hinweis)
     name: aggro600.esphomeremote
-    version: "2026.12.8.1"
+    version: "2026.12.8.2"
   # Bringt esp_pm.h fuer die Prozessor-Drosselung mit.
   includes:
     - <esp_flash.h>
@@ -2967,6 +2967,7 @@ script:
           // WLAN-Zustand (2026-10-29): Restzeit aktuell, als Aenderung zaehlt nur der Grund
           d["w"] = wlan_zugriff::g_rest > 0 ? wlan_zugriff::g_zustand + "|" + std::to_string(wlan_zugriff::g_rest) : wlan_zugriff::g_zustand;
           d["f"] = std::to_string(flashzaehler::summe());   // Flash-Schreibzugriffe seit Strom an (2026-11-13)
+          if (!wlan_zugriff::g_ein_text.empty()) d["z"] = wlan_zugriff::g_ein_text;   // WLAN-Einschaltungen (Entwicklermodus, 2026-12-08)
           // Nur bei Aenderung, sonst hoechstens alle 30 min (2026-11-17, vorher 10); vor dem Tiefschlaf immer (2026-10-25,
           // vorher jede Minute - Funk und Dock-Last). Spannung zaehlt nicht als Aenderung (schwankt staendig).
           // Akku: zaehlt bei jedem vollen Prozent (akku_dock_schritt, seit 2026-11-30 wieder; 17.-30.11. erst ab 5 %);
@@ -2976,7 +2977,7 @@ script:
           const int a_neu = std::isnan(id(akku_level).state) ? -1 : (int) lroundf(id(akku_level).state);
           const bool akku_neu = a_neu >= 0 && akku_dock_schritt(a_neu, id(akku_dock_pct));
           std::string vergleich;
-          for (auto &kv : d) if (kv.first != "v" && kv.first != "f" && kv.first != "a") vergleich += kv.first + "=" + (kv.first == "w" ? kv.second.substr(0, kv.second.find('|')) : kv.second) + ";";
+          for (auto &kv : d) if (kv.first != "v" && kv.first != "f" && kv.first != "a" && kv.first != "z") vergleich += kv.first + "=" + (kv.first == "w" ? kv.second.substr(0, kv.second.find('|')) : kv.second) + ";";
           if (schlaf || akku_neu || vergleich != zuletzt || zuletzt_ms == 0 || millis() - zuletzt_ms > 1800000) {
             zuletzt = vergleich;
             zuletzt_ms = millis() | 1;
@@ -6950,20 +6951,7 @@ button:
     id: btn_werk
     icon: "mdi:restore-alert"
     entity_category: diagnostic
-  # Protokoll-Puffer ins Protokoll schreiben (s. esphomeremote-log-buffer.h)
-  - platform: template
-    name: "Protokoll-Puffer ausgeben"
-    icon: "mdi:text-box-search-outline"
-    entity_category: diagnostic
-    on_press:
-      - lambda: 'logpuffer::ausgeben();'
-  # Messung Sprachqualitaet (2026-12-04): letzte 8 Aufnahmen (ADPCM wie an den Fernseher) als Hex ins Protokoll
-  - platform: template
-    name: "Sprachaufnahmen ausgeben"
-    icon: "mdi:waveform"
-    entity_category: diagnostic
-    on_press:
-      - lambda: 'id(voice).aufnahme_ausgeben();'
+  # "Protokoll-Puffer ausgeben" und "Sprachaufnahmen ausgeben": seit 2026-12-08 im Entwickler-Paket (remote-dev-tests.yaml)
   # SD-Karte (Mikrofon ist gesperrt, solange sie eingebunden ist - geteilte Pins)
   - platform: template
     name: "SD: mounten"

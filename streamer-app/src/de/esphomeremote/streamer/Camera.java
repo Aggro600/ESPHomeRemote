@@ -52,6 +52,7 @@ import java.nio.charset.StandardCharsets;
 //      --ei sekunden 0   (0 = bleibt, bis "aus")
 //      --ez schliessen true   (X auf Touch-Geraeten, Konfigurator "X zum Schliessen"; 1.20)
 //      --es titel_lage top-right|top-center|top-left|bottom-left|bottom-center|bottom-right   (Lage des Namens; 1.24)
+//   Fortschritts-Leiste (1.25): keine eigenen Extras - die Seite fragt <basis>/leiste?kamera=... (tv_camera.py)
 //   ... --es aktion aus
 //
 // Tablets (1.20, 2026-11-20, Nutzer: "beim Pop-up auf dem Tablet ... schliessen mit einem X oben rechts im Fenster"):
@@ -434,7 +435,7 @@ final class Camera {
                 + ".e{position:fixed;inset:0;background:#000;opacity:0;transition:opacity .5s ease}.e.da{opacity:1}"
                 + ".e video,.e img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain}"
                 + ".e video{opacity:0;transition:opacity .6s ease}.e video.da{opacity:1}"
-                + "#t{position:absolute;z-index:5;left:0;right:0;top:0;padding:6px 10px;color:#fff;font-size:15px;"
+                + "#t{position:fixed;z-index:5;left:0;right:0;top:0;padding:6px 10px;color:#fff;font-size:15px;"
                 + "background:linear-gradient(#000a,#0000);font-weight:600;display:flex;align-items:center;gap:8px}#t.leer{display:none}"
                 // Lage des Namens: oben/unten x links/Mitte/rechts; oben rechts mit X (Touch) Platz fuer das X lassen
                 + "#t.bottom{top:auto;bottom:0;background:linear-gradient(#0000,#000a)}#t.center{justify-content:center}"
@@ -445,10 +446,36 @@ final class Camera {
                 + "@keyframes puls{0%{box-shadow:0 0 0 0 rgba(59,130,246,.75)}70%,100%{box-shadow:0 0 0 11px rgba(59,130,246,0)}}"
                 + "@keyframes wackel{0%,55%,100%{transform:rotate(0)}8%{transform:rotate(18deg)}18%{transform:rotate(-15deg)}"
                 + "28%{transform:rotate(10deg)}38%{transform:rotate(-6deg)}47%{transform:rotate(3deg)}}"
+                // Fortschritts-Leiste (2026-12-08, 1.25, Nutzer: 3D-Drucker "wie lange noch" wie unter einem YouTube-Video):
+                // Restzeit links, Endzeit und Prozent rechts, Leiste mit Punkt; Daten von HA (/leiste, Konfigurator je Kamera)
+                // 2026-12-08 (1.27, Nutzer: zierlicher, moderner "wie Apple oder Raumschiff"): schwebendes Glas-Feld, kleine
+                // Schrift mit Ziffern gleicher Breite, haarfeine Leiste mit 10-%-Strichen und leuchtender Spitze statt Kreis
+                + "#ls{position:fixed;z-index:6;left:18px;right:18px;bottom:16px;padding:8px 13px 10px;color:#fff;"
+                + "font:300 11px/1.2 system-ui,-apple-system,Roboto,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.02em;"
+                + "background:rgba(14,16,22,.42);-webkit-backdrop-filter:blur(14px) saturate(1.5);backdrop-filter:blur(14px) saturate(1.5);"
+                + "border:1px solid #ffffff1c;border-radius:14px;box-shadow:0 6px 24px #0006;display:none}#ls.da{display:block}"
+                + "#ls.top{bottom:auto;top:16px}"
+                + "#lt{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:7px;white-space:nowrap}"
+                + "#lt b{font-weight:500;font-size:13px;letter-spacing:.01em}#lt i{font-style:normal;font-size:9px;letter-spacing:.14em;"
+                + "text-transform:uppercase;opacity:.55;margin-left:6px}#lt2 i{margin:0 6px 0 0}#lt2 em{font-style:normal;opacity:.55;margin-left:10px}"
+                + "#lb{position:relative;height:2px;border-radius:2px;background:#ffffff24;"
+                + "background-image:repeating-linear-gradient(90deg,#0000 0 calc(10% - 1px),#ffffff40 calc(10% - 1px) 10%)}"
+                + "#lf{height:100%;width:0;border-radius:2px;background:linear-gradient(90deg,#3B82F622,#60A5FA 70%,#BAE6FD);"
+                + "box-shadow:0 0 8px #60A5FA99;transition:width 1s linear}"
+                + "#lk{position:absolute;top:50%;left:0;width:3px;height:8px;margin:-4px 0 0 -1.5px;border-radius:2px;background:#E0F2FE;"
+                + "box-shadow:0 0 6px 1px #7DD3FC,0 0 14px 3px #3B82F688;transition:left 1s linear}"
+                + "#ls.fertig #lf{background:linear-gradient(90deg,#22C55E22,#4ADE80);box-shadow:0 0 8px #4ADE8099}#ls.fertig #lk{display:none}"
+                + "body.lsu #t.bottom{bottom:66px}body.lso #t.top{top:66px}"
+                // Kleines Fenster (2026-12-08, 1.28): Name und Leiste "fixed" wie das Bild (absolute richtete sich nach einem
+                // kleineren Seitenrahmen - Feld und Name sassen verschoben); enger, ohne Beschriftung "verbleibend"/"fertig"
+                + "@media(max-width:520px){#ls{left:8px;right:8px;bottom:8px;padding:5px 9px 7px;border-radius:10px;font-size:10px}"
+                + "#ls.top{top:8px}#lt{margin-bottom:5px;gap:8px}#lt b{font-size:11px}#lt i{display:none}#lt2 em{margin-left:7px}"
+                + "body.lsu #t.bottom{bottom:44px}body.lso #t.top{top:44px}}"
                 + "#m{position:absolute;z-index:4;inset:0;display:flex;align-items:center;justify-content:center;color:#aaa;font-size:14px;pointer-events:none}"
                 + "</style></head><body><div id=m>Verbinde …</div><div id=t><span id=g><svg viewBox='0 0 24 24'><path d='"
                 + "M21,19V20H3V19L5,17V11C5,7.9 7.03,5.17 10,4.29C10,4.19 10,4.1 10,4A2,2 0 0,1 12,2A2,2 0 0,1 14,4C14,4.1 14,4.19 "
-                + "14,4.29C16.97,5.17 19,7.9 19,11V17L21,19M14,21A2,2 0 0,1 12,23A2,2 0 0,1 10,21'/></svg></span><span id=n></span></div><script>"
+                + "14,4.29C16.97,5.17 19,7.9 19,11V17L21,19M14,21A2,2 0 0,1 12,23A2,2 0 0,1 10,21'/></svg></span><span id=n></span></div>"
+                + "<div id=ls><div id=lt><span id=lt1></span><span id=lt2></span></div><div id=lb><div id=lf></div><div id=lk></div></div></div><script>"
                 + "function lage(l){const [v,h]=l.split('-');t.className=(t.classList.contains('leer')?'leer ':'')+v+' '+h}"
                 + "const B=" + JSONObject.quote(b) + ";let N=" + JSONObject.quote(name) + ",KL=" + klingel + ";const alle=[];"
                 + "const m=document.getElementById('m'),t=document.getElementById('t'),n=document.getElementById('n');"
@@ -488,7 +515,21 @@ final class Camera {
                 + "(async()=>{try{await webrtc(o);live(o);return}catch(e){console.log('webrtc',e)}if(o.aus)return;"
                 + "try{await hls(o);live(o);return}catch(e){console.log('hls',e)}if(o.aus)return;bilder(o)})()}"
                 // Kamerawechsel: noch nicht sichtbare Ebenen verwerfen, neue Ebene obenauf
-                + "function wechsel(K,x){N=x;zeige();alle.filter(a=>!a.d.classList.contains('da')).forEach(weg);"
+                // Leiste: alle 30 s von HA, dazwischen zaehlt die Seite selbst weiter
+                + "let AK=" + JSONObject.quote(k) + ",L=null,LT=0;"
+                + "function lHol(){const K=AK;fetch(B+'/leiste?kamera='+encodeURIComponent(K)).then(r=>r.json())"
+                + ".then(j=>{if(K!==AK)return;L=j&&j.lage?j:null;LT=Date.now();lZeig()}).catch(()=>{})}"
+                + "function dz(s){s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),mi=Math.floor(s%3600/60),se=s%60,z=x=>String(x).padStart(2,'0');"
+                + "return h?h+':'+z(mi)+':'+z(se):mi+':'+z(se)}"
+                + "function lZeig(){const e=document.getElementById('ls');document.body.classList.remove('lsu','lso');"
+                + "if(!L){e.className='';return}const r=Math.max(0,L.rest-(L.laeuft&&!L.pause?(Date.now()-LT)/1000:0));"
+                + "let a=r<=0?1:L.dauer>0?1-r/L.dauer:L.anteil;a=Math.max(0,Math.min(1,a));"
+                + "document.getElementById('lt1').innerHTML=r>0?'<b>'+dz(r)+'</b><i>'+(L.pause?'pausiert':'verbleibend')+'</i>':'<b>Fertig</b>';"
+                + "document.getElementById('lt2').innerHTML='<i>'+(r>0?'fertig':'um')+'</i><b>'+L.ende+'</b><em>'+Math.round(a*100)+' %</em>';"
+                + "document.getElementById('lf').style.width=(a*100)+'%';document.getElementById('lk').style.left=(a*100)+'%';"
+                + "const o=L.lage==='top';e.className='da'+(o?' top':'')+(r<=0?' fertig':'');document.body.classList.add(o?'lso':'lsu')}"
+                + "lHol();setInterval(lZeig,1000);setInterval(lHol,30000);"
+                + "function wechsel(K,x){N=x;zeige();AK=K;L=null;lZeig();lHol();alle.filter(a=>!a.d.classList.contains('da')).forEach(weg);"
                 + "if(alle.some(a=>a.K===K&&!a.fort))return;start(K)}"
                 + "start(" + JSONObject.quote(k) + ");"
                 + "</script></body></html>";

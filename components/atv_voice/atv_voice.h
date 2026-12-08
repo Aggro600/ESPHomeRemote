@@ -140,6 +140,8 @@ class AtvVoice : public Component, public espidf_ble_keyboard::AtvVoiceHook {
   void set_soft_limit(bool enabled) { this->soft_limit_ = enabled; }
   /// Messung (2026-12-04): die letzten Aufnahmen genau so, wie sie an den Fernseher gehen (ADPCM), als Hex ins Log.
   void aufnahme_ausgeben() { this->aufn_aus_ = 0; this->aufn_off_ = 0; }
+  // Aufnahme-Ring nur im Entwicklermodus (2026-12-08): remote-dev-tests.yaml schaltet ihn ein, sonst kein PSRAM dafuer
+  void set_aufnahmen(bool an) { this->aufn_an_ = an; }
   /// Umschalten HD (16 kHz) / SD (8 kHz) zur Laufzeit. Das Mikrofon laeuft
   /// immer mit 16 kHz; bei 8 kHz greift die Dezimierung in on_mic_data_().
   void set_hd_mode(bool hd) {
@@ -228,6 +230,7 @@ class AtvVoice : public Component, public espidf_ble_keyboard::AtvVoiceHook {
   uint8_t aufn_akt_{0};
   uint32_t aufn_nr_{0};
   volatile bool aufn_laeuft_{false};
+  bool aufn_an_{false};
   int aufn_aus_{-1};
   uint32_t aufn_off_{0};
   void aufn_start_();

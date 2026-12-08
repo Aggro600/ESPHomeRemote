@@ -537,6 +537,18 @@ void Menue::abfrage_auswerten_() {
           z.attr[PStr("dauer")] = t;
           z.attr[PStr("name")] = a[6] | "";
           z.pos_ms = millis();
+        } else if (a.size() >= 9 && a[4].is<const char *>() && strcmp(a[4].as<const char *>(), "cd") == 0) {
+          // Countdown (2026-12-08, Widget Timer mit Endzeit-/Restzeit-Sensor, z. B. 3D-Drucker): HA rechnet Restzeit (s),
+          // Gesamtdauer (s), Name und Endzeit "HH:MM" - die Remote zaehlt ab pos_ms selbst weiter wie beim Timer
+          char t[16];
+          snprintf(t, sizeof(t), "%d", (int) (a[5] | 0));
+          z.attr[PStr("rest")] = t;
+          snprintf(t, sizeof(t), "%d", (int) (a[6] | 0));
+          z.attr[PStr("dauer")] = t;
+          z.attr[PStr("name")] = a[7] | "";
+          z.attr[PStr("ende")] = a[8] | "";
+          z.attr[PStr("cd")] = "1";
+          z.pos_ms = millis();
         } else if (strncmp(key, "light.", 6) == 0 && a.size() >= 12) {
           // Licht-Widget (2026-10-29): Farbmodus, Farbton, Saettigung, Kelvin, Kelvin min/max, Faehigkeiten, Name
           char t[12];

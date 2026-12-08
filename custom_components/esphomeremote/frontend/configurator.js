@@ -2313,7 +2313,7 @@ const M_TYPES = [
 // Widgets (2026-10-27, Firmware components/menu/widgets.cpp): [art, Name, Symbol, Domaene der Entitaet]
 const M_WIDGETS = [["uhr", "Uhr & Datum", "mdi:clock-outline", ""], ["wetter", "Wetter", "mdi:weather-partly-cloudy", "weather"],
   ["akku", "Akku der Remote", "mdi:battery-70", ""], ["medien", "Medien", "mdi:play-box-outline", "media_player"],
-  ["timer", "Timer", "mdi:timer-outline", "timer"], ["kamera", "Kamera", "mdi:cctv", "camera"],
+  ["timer", "Timer / Countdown", "mdi:timer-outline", "timer,sensor"], ["kamera", "Kamera", "mdi:cctv", "camera"],
   ["kombi", "Kombi (bis zu 3 nebeneinander)", "mdi:view-column-outline", ""], ["licht", "Licht (Lampen, Farbe, Szenen)", "mdi:lightbulb-group-outline", ""],
   ["touchpad", "Touchpad-Fläche (Maus)", "mdi:gesture-tap", ""], ["scroll", "Scroll-Streifen (Mausrad)", "mdi:arrow-up-down", ""], ["mausknopf", "Mausknopf (Klick, halten = ziehen)", "mdi:mouse", ""]];
 // Licht-Widget (2026-10-29): Teile von oben nach unten - was nicht in die Hoehe passt, faellt auf der Remote weg
@@ -3387,7 +3387,7 @@ const MenuEditor = {
     let h = `<label>Widget<select data-mk="art">${M_WIDGETS.map(([a, l]) => `<option value="${a}" ${a === art ? "selected" : ""}>${l}</option>`).join("")}</select></label>
       ${art === "licht" ? "" : `<div class="seg sm" style="margin:6px 0"><button class="${(it.h || 1) >= 2 ? "on" : ""}" data-a="mwgr" data-v="g">Groß (3 Zeilen)</button><button class="${(it.h || 1) < 2 ? "on" : ""}" data-a="mwgr" data-v="s">Schmal (1 Zeile)</button></div>
       <small class="note">Höhe und Breite lassen sich auch frei ziehen – ab 2 Zeilen gilt die große Darstellung.</small>`}`;
-    if (W[3]) h += ent("entity", W[3], { weather: "Wetter-Entität", media_player: "Media Player", timer: "Timer", camera: "Kamera" }[W[3]]);
+    if (W[3]) h += ent("entity", W[3], { weather: "Wetter-Entität", media_player: "Media Player", "timer,sensor": "Timer oder Endzeit-/Restzeit-Sensor", camera: "Kamera" }[W[3]]);
     if (art === "uhr" || (art === "kombi" && (it.teile || ["uhr", "wetter"]).includes("uhr"))) h += sel("datum", [["nach", "Datum unter / rechts neben der Uhrzeit"], ["vor", "Datum über / links vor der Uhrzeit"], ["aus", "Ohne Datum"]], "nach", "Datum");
     if (art === "mausknopf") h += sel("knopf", [["links", "Linksklick"], ["rechts", "Rechtsklick"]], "links", "Knopf");
     if (["touchpad", "scroll", "mausknopf"].includes(art)) h += `<small class="note">${art === "touchpad" ? "Wischen bewegt den Zeiger, Tippen = Klick, lang = Rechtsklick, zweimal tippen und halten = ziehen." : art === "scroll" ? "Hoch/runter wischen scrollt (mit Schwung)." : "Halten = Taste gedrückt (zum Ziehen)."} Geht an das Bluetooth-Gerät der Aktivität – wie das eingebaute Touchpad. Symbol frei wählbar.</small>`;
@@ -3407,7 +3407,7 @@ const MenuEditor = {
       if (tl.includes("medien")) h += ent("me", "media_player", "Media Player") + sel("mz", [["immer", "Medien immer zeigen"], ["nur", "Medien nur während der Wiedergabe (die anderen teilen sich sonst den Platz)"], ["ueber", "Medien übernimmt das ganze Widget, solange etwas läuft"]], "immer", "Medien");
     }
     if (art === "licht") h += this._mLichtEditor(it);
-    if (art === "medien" || art === "timer" || (art === "kombi" && (it.teile || []).includes("medien"))) h += `<small class="note">${art === "timer" ? "OK / Antippen: Timer starten bzw. anhalten." : "OK / Antippen: Wiedergabe/Pause, ⏮ ⏭ auf dem Display."}</small>`;
+    if (art === "medien" || art === "timer" || (art === "kombi" && (it.teile || []).includes("medien"))) h += `<small class="note">${art === "timer" ? "Timer: OK / Antippen startet bzw. hält an. Sensor mit Endzeit (z. B. 3D-Drucker „Endzeit“) oder Restzeit: zeigt Restzeit, „fertig HH:MM“ und eine Leiste; die Gesamtdauer kommt vom Startzeit- oder Fortschritt-Sensor desselben Geräts." : "OK / Antippen: Wiedergabe/Pause, ⏮ ⏭ auf dem Display."}</small>`;
     return h;
   },
   // Medien-Widget wie auf der Remote (widgets.cpp W_MEDIEN, 2026-10-30): Karte (Cover als Hintergrund), groß (Cover links)
@@ -3677,7 +3677,7 @@ const MenuEditor = {
       case "mgnone": s.msel = []; return true;
       case "mvolgleich": p.vol = t.dataset.e; this._touch(); return true;
       case "mkweg": this._mkSetzen(t.dataset.k, undefined); this._touch(); return true;
-      case "mkpick": s.modal = { type: "pick", g: "item", i: -1, domain: "", q: "", mk: t.dataset.k, ...(t.dataset.dom ? { domains: [t.dataset.dom] } : {}) }; return true;
+      case "mkpick": s.modal = { type: "pick", g: "item", i: -1, domain: "", q: "", mk: t.dataset.k, ...(t.dataset.dom ? { domains: t.dataset.dom.split(",") } : {}) }; return true;
       case "mklausl": {   // Popup beim Klingeln oeffnen (Ausloeser der Klingel; Schalter/Helfer: bei "aus" wieder zu)
         const kam = (p.items || []).find((it) => it.t === "camera" && kamSrc(it.src).startsWith("klingel:"));
         const k = (s.klingel?.klingel || []).find((x) => x.id === kamSrc(kam?.src).slice(8));
@@ -7948,7 +7948,10 @@ const FunktionenTab = {
         <label class="sw small"><input type="checkbox" data-tv="${esc(tid)}" data-fk="kam_an" data-e="${esc(x.id)}" ${v ? "checked" : ""}><span><b>${esc(x.name)}</b><small>${esc(x.id)}</small></span></label>
         ${v ? `<input data-tv="${esc(tid)}" data-fk="kam_name" data-e="${esc(x.id)}" value="${esc(v.name)}" placeholder="Name auf dem TV">
           ${k.go2rtc && (k.weg === "hatv" || k.quelle === "sub") ? `<input data-tv="${esc(tid)}" data-fk="kam_src" data-e="${esc(x.id)}" value="${esc(v.src)}" placeholder="go2rtc-Name (${esc(x.id.split(".")[1])}${k.quelle === "sub" ? "_sub" : ""})">` : ""}
-          <button class="btn small" data-tv="${esc(tid)}" data-a="fk_kam" data-e="${esc(x.id)}" title="Jetzt auf diesem Fernseher zeigen"><ha-icon icon="mdi:television-play"></ha-icon>Zeigen</button>` : ""}</div>`; }).join("");
+          <button class="btn small" data-tv="${esc(tid)}" data-a="fk_kam" data-e="${esc(x.id)}" title="Jetzt auf diesem Fernseher zeigen"><ha-icon icon="mdi:television-play"></ha-icon>Zeigen</button>
+          ${k.weg === "hatv" ? "" : `<span class="inl" title="Fortschritts-Leiste im Kamerabild (Streamer-App 1.26): Restzeit, Endzeit und Leiste – z. B. beim 3D-Drucker der Sensor „Endzeit“">
+            <select data-tv="${esc(tid)}" data-fk="kam_leiste" data-e="${esc(x.id)}"><option value="">Keine Leiste</option>${this._leisteQuellen(v.leiste).map((e) => `<option value="${esc(e)}" ${e === v.leiste ? "selected" : ""}>Leiste: ${esc(this._hass.states[e]?.attributes.friendly_name || e)}</option>`).join("")}</select>
+            ${v.leiste ? `<select data-tv="${esc(tid)}" data-fk="kam_leiste_lage" data-e="${esc(x.id)}"><option value="bottom" ${v.leiste_lage !== "top" ? "selected" : ""}>unten</option><option value="top" ${v.leiste_lage === "top" ? "selected" : ""}>oben</option></select>` : ""}</span>`}` : ""}</div>`; }).join("");
     const neu = c.neustart.map((g, i) => `<div class="fneu">
         <input data-fk="ns_name" data-i="${i}" value="${esc(g.name)}" placeholder="Name, z. B. Streamer">
         ${wahl(`data-fk="ns_entity" data-i="${i}" title="Android-TV-Entität (Integration Android Debug Bridge)"`, F.media, g.entity, "– Entität wählen –")}
@@ -8026,7 +8029,7 @@ const FunktionenTab = {
     if (!f || !c) return false;
     if (["tv", "streamer", "cec"].includes(f)) await this._fktSetzen({ tv_eingang: { [f]: t.value } });
     // Kamera auf dem Fernseher: tv = Kennung des Fernsehers ("" = der erste)
-    else if (t.dataset.tv != null && ["notify", "go2rtc", "position", "groesse", "weg", "quelle", "kstreamer", "sekunden", "titel", "titel_lage", "schliessen", "tvname", "kam_an", "kam_name", "kam_src"].includes(f)) {
+    else if (t.dataset.tv != null && ["notify", "go2rtc", "position", "groesse", "weg", "quelle", "kstreamer", "sekunden", "titel", "titel_lage", "schliessen", "tvname", "kam_an", "kam_name", "kam_src", "kam_leiste", "kam_leiste_lage"].includes(f)) {
       const tv = t.dataset.tv, k = tv ? (c.kamera_tvs || []).find((x) => x.id === tv) : c.kamera_tv;
       if (!k) return true;
       let w;
@@ -8039,7 +8042,7 @@ const FunktionenTab = {
       else if (f === "titel") w = { titel: t.checked };
       else if (f === "schliessen") w = { schliessen: t.checked };
       else if (f === "kam_an") w = { kameras: { [t.dataset.e]: t.checked ? { name: "", src: "" } : null } };
-      else { const v = { ...(k.kameras[t.dataset.e] || {}) }; v[f === "kam_name" ? "name" : "src"] = t.value; w = { kameras: { [t.dataset.e]: v } }; }
+      else { const v = { ...(k.kameras[t.dataset.e] || {}) }; v[{ kam_name: "name", kam_src: "src", kam_leiste: "leiste", kam_leiste_lage: "leiste_lage" }[f]] = t.value; w = { kameras: { [t.dataset.e]: v } }; }
       await this._fktSetzen({ kamera_tv: { tv, ...w } });
     } else if (f.startsWith("ns_")) {
       const l = c.neustart.map((x) => ({ ...x })), i = Number(t.dataset.i);
@@ -8049,6 +8052,13 @@ const FunktionenTab = {
     else if (f === "dock_wache") await this._fktSetzen({ dock_wache: t.checked });
     else if (f === "dock_block_kb") await this._fktSetzen({ dock_block_kb: Number(t.value) });
     return true;
+  },
+  // Quellen fuer die Kamera-Leiste (2026-12-08): Timer und Sensoren mit Endzeit (timestamp) oder Restzeit (duration)
+  _leisteQuellen(akt) {
+    const st = this._hass.states;
+    const l = Object.keys(st).filter((e) => e.startsWith("timer.") || (e.startsWith("sensor.") && ["timestamp", "duration"].includes(st[e].attributes.device_class)))
+      .sort((a, b) => String(st[a].attributes.friendly_name || a).localeCompare(String(st[b].attributes.friendly_name || b)));
+    return akt && !l.includes(akt) ? [akt, ...l] : l;
   },
   async _fkClick(a, t) {
     const c = this.s.fkt?.cfg;

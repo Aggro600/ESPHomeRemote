@@ -96,6 +96,83 @@ def timer_eintrag(st) -> list:
     return [rest, dauer, str(a.get("friendly_name") or st.entity_id)[:40]]
 
 
+def countdown_quelle(hass: HomeAssistant, st) -> bool:
+    """Endzeit- (timestamp) oder Restzeit-Sensor (duration) - Widget Timer und Kamera-Leiste (2026-12-08)."""
+    return st.entity_id.startswith("sensor.") and st.attributes.get("device_class") in ("timestamp", "duration")
+
+
+def countdown(hass: HomeAssistant, st) -> dict | None:
+    """Restzeit (s), Gesamtdauer (s), Endzeit (UTC) und Fortschritt (0..1) aus einem Endzeit- oder Restzeit-Sensor
+    (2026-12-08, 3D-Drucker). Die Gesamtdauer kommt von einem Startzeit-Sensor desselben Geraets (Zeitstempel in der
+    Vergangenheit), sonst aus einem Fortschritt-Sensor in % desselben Geraets. None = keine gueltige Zeit."""
+    jetzt = dt_util.utcnow()
+    a = st.attributes
+    ende = rest = None
+    if a.get("device_class") == "timestamp":
+        ende = dt_util.parse_datetime(str(st.state)) if st.state not in ("unknown", "unavailable", "") else None
+        if ende is None:
+            return None
+        rest = max(0, round((ende - jetzt).total_seconds()))
+    else:
+        try:
+            v = float(st.state)
+        except (TypeError, ValueError):
+            return None
+        f = {"h": 3600, "min": 60, "s": 1, "d": 86400, "ms": 0.001}.get(str(a.get("unit_of_measurement") or "s"), 1)
+        rest = max(0, round(v * f))
+        from datetime import timedelta   # noqa: PLC0415
+        ende = jetzt + timedelta(seconds=rest)
+    dauer, anteil = 0, None
+    from homeassistant.helpers import entity_registry as er   # noqa: PLC0415
+    reg = er.async_get(hass)
+    eintrag = reg.async_get(st.entity_id)
+    if eintrag is not None and eintrag.device_id:
+        start = None
+        for e in er.async_entries_for_device(reg, eintrag.device_id):
+            if e.entity_id == st.entity_id or not e.entity_id.startswith("sensor."):
+                continue
+            s2 = hass.states.get(e.entity_id)
+            if s2 is None:
+                continue
+            if s2.attributes.get("device_class") == "timestamp":
+                t = dt_util.parse_datetime(str(s2.state))
+                if t is not None and t <= jetzt and t < ende and (start is None or t > start):
+                    start = t
+            elif anteil is None and s2.attributes.get("unit_of_measurement") == "%" and any(
+                    k in e.entity_id for k in ("fortschritt", "progress")):
+                try:
+                    anteil = max(0.0, min(1.0, float(s2.state) / 100))
+                except (TypeError, ValueError):
+                    pass
+        if start is not None:
+            dauer = max(0, round((ende - start).total_seconds()))
+        elif anteil is not None and anteil < 1 and rest > 0:
+            dauer = round(rest / (1 - anteil))
+    if anteil is None:
+        anteil = (1 - rest / dauer) if dauer > 0 else (1.0 if rest == 0 else 0.0)
+    return {"rest": rest, "dauer": max(dauer, rest), "ende": ende, "anteil": round(max(0.0, min(1.0, anteil)), 4)}
+
+
+def uhrzeit_text(ende) -> str:
+    """Endzeit als "18:17", morgen "morgen 07:12", spaeter "Mi 07:12"."""
+    lokal = dt_util.as_local(ende)
+    heute = dt_util.as_local(dt_util.utcnow()).date()
+    tage = (lokal.date() - heute).days
+    if tage <= 0:
+        return lokal.strftime("%H:%M")
+    if tage == 1:
+        return "morgen " + lokal.strftime("%H:%M")
+    return ("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")[lokal.weekday()] + " " + lokal.strftime("%H:%M")
+
+
+def countdown_eintrag(hass: HomeAssistant, st) -> list:
+    """Zusatzfelder fuer Endzeit-/Restzeit-Sensoren: "cd", Restzeit (s), Dauer (s), Name, Endzeit (Text)."""
+    c = countdown(hass, st)
+    if c is None:
+        return ["cd", 0, 0, str(st.attributes.get("friendly_name") or st.entity_id)[:40], ""]
+    return ["cd", c["rest"], c["dauer"], str(st.attributes.get("friendly_name") or st.entity_id)[:40], uhrzeit_text(c["ende"])]
+
+
 def _verkleinern(daten: bytes, w: int, h: int, voll: bool) -> bytes:
     from PIL import Image
     src = Image.open(io.BytesIO(daten)).convert("RGB")

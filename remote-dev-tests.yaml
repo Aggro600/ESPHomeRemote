@@ -26,9 +26,19 @@ text_sensor:
     name: "Mikrofon-Selbsttest"
     icon: "mdi:microphone-message"
     entity_category: diagnostic
+  # WLAN-Einschaltungen je Grund (2026-12-08): s. interval unten. Geht auch ueber das Dock an HA ("z" im Dock-Stand).
+  - platform: template
+    id: wlan_ein_txt
+    name: "WLAN-Einschaltungen"
+    icon: "mdi:wifi-plus"
+    entity_category: diagnostic
 
 api:
   services:
+    # WLAN-Einschaltungen zuruecksetzen (2026-12-08)
+    - service: wlan_zaehler_reset
+      then:
+        - lambda: 'wlan_zaehler::reset();'
     - service: modus_starten
       variables: {modus: string}
       then:
@@ -334,6 +344,24 @@ api:
               a = e + 1;
             }
 
+# Entwicklerknoepfe (2026-12-08 aus templates/remote.yaml hierher, nur mit Entwicklermodus)
+button:
+  # Protokoll-Puffer ins Protokoll schreiben (s. esphomeremote-log-buffer.h)
+  - platform: template
+    name: "Protokoll-Puffer ausgeben"
+    icon: "mdi:text-box-search-outline"
+    entity_category: diagnostic
+    on_press:
+      - lambda: 'logpuffer::ausgeben();'
+  # Messung Sprachqualitaet (2026-12-04): letzte 8 Aufnahmen (ADPCM wie an den Fernseher) als Hex ins Protokoll
+  # (tools/sprachaufnahme.py). Den Aufnahme-Ring (8 x 96 KB PSRAM) schaltet das interval unten ein.
+  - platform: template
+    name: "Sprachaufnahmen ausgeben"
+    icon: "mdi:waveform"
+    entity_category: diagnostic
+    on_press:
+      - lambda: 'id(voice).aufnahme_ausgeben();'
+
 # Dauerhaft online fuer Fernwartung (2026-11-08, Nutzer unterwegs): haelt den Testmodus (kein Tiefschlaf, WLAN an, auch im
 # Dock-Betrieb) ohne das 12-h-Ende aktiv. Mit diesem Schalter abschaltbar; danach endet der Testmodus normal.
 switch:
@@ -351,6 +379,33 @@ switch:
       - lambda: 'ESP_LOGW("test", "Dauerhaft online AUS - Testmodus endet mit seinen 12 h");'
 
 interval:
+  # WLAN-Einschaltungen je Grund (2026-12-08, Nutzer: wie oft springen Notanker, Uhrzeit usw. an?). Zaehlt jeden Wechsel
+  # WLAN aus -> an und nimmt den Grund, der gerade gilt: laufendes Fenster (Notanker, Uhrzeit, Update, Konfigurator,
+  # von Hand, Dauer, Wartung), sonst WLAN-Bedarf (Dock nicht erreicht, Sprache, Konfiguration ...), sonst Aufwachen.
+  # Im RTC-Speicher: bleibt ueber den Tiefschlaf, weg erst ohne Strom. Dienst wlan_zaehler_reset setzt zurueck.
+  - interval: 500ms
+    then:
+      - lambda: |-
+          { static bool aufn = false; if (!aufn) { aufn = true; id(voice).set_aufnahmen(true); } }   // Sprachaufnahmen-Ring an
+          auto *w = wifi::global_wifi_component;
+          if (w == nullptr) return;
+          static int8_t vorher = -1;
+          const int8_t an = w->is_disabled() ? 0 : 1;
+          if (an == vorher) { if (wlan_zaehler::neu) { wlan_zaehler::neu = false; id(wlan_ein_txt).publish_state(wlan_zaehler::text()); } return; }
+          const bool erster = vorher == -1;
+          vorher = an;
+          if (!an) { if (erster) { wlan_zaehler::neu = true; } return; }
+          std::string g;
+          if (erster) {   // schon beim Start an (enable_on_boot): Neustart oder Aufwachen ueber das Ladekabel
+            if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_UNDEFINED) g = "Neustart";
+            else if (id(weck_pins) & (1u << 1)) g = "Ladekabel";
+            else g = "Aufwachen";
+          } else if ((int32_t) (millis() - id(wartung_bis)) < 0) g = wlan_zugriff::g_aktiv_grund;
+          else if (wlan_zugriff::bedarf_aktiv()) g = wlan_zugriff::g_bedarf_grund;
+          else if (!wlan_zugriff::g_nur_ble) g = "Aufwachen";
+          else g = "sonst";
+          wlan_zaehler::zaehlen(g.empty() ? "sonst" : g.c_str());
+          ESP_LOGI("wlan", "WLAN an (%s) - %s", g.c_str(), wlan_zugriff::g_ein_text.c_str());
   - interval: 30s
     then:
       - lambda: |-

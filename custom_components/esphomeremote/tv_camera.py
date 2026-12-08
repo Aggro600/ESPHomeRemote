@@ -86,6 +86,40 @@ async def _offer(hass: HomeAssistant, entity_id: str, sdp: str) -> dict:
     return antwort
 
 
+def _leiste(hass: HomeAssistant, kamera: str) -> dict:
+    """Leiste fuer diese Kamera (Konfigurator: Kamera auf dem Fernseher, je Kamera "Leiste"): Restzeit (s), Dauer (s),
+    Anteil 0..1, Endzeit als Text, Lage. {} = keine Leiste. Fertig seit mehr als 2 h: ausgeblendet."""
+    f = hass.data.get(DOMAIN + "_funktionen")
+    if f is None:
+        return {}
+    cfg = next((((k.get("kameras") or {}).get(kamera) or {}) for _, k in f._tvs()
+                if ((k.get("kameras") or {}).get(kamera) or {}).get("leiste")), None)
+    if not cfg:
+        return {}
+    st = hass.states.get(cfg["leiste"])
+    if st is None:
+        return {}
+    from .widgets import countdown, timer_eintrag, uhrzeit_text   # noqa: PLC0415
+    from homeassistant.util import dt as dt_util   # noqa: PLC0415
+    if st.entity_id.startswith("timer."):
+        rest, dauer, _n = timer_eintrag(st)
+        if st.state == "idle":
+            return {}
+        from datetime import timedelta   # noqa: PLC0415
+        ende = dt_util.utcnow() + timedelta(seconds=rest)
+        c = {"rest": rest, "dauer": dauer, "ende": ende, "anteil": (1 - rest / dauer) if dauer else 0}
+        laeuft = st.state == "active"
+    else:
+        c = countdown(hass, st)
+        if c is None:
+            return {}
+        laeuft = c["rest"] > 0
+        if not laeuft and (dt_util.utcnow() - c["ende"]).total_seconds() > 7200:
+            return {}
+    return {"rest": c["rest"], "dauer": c["dauer"], "anteil": round(c["anteil"], 4), "ende": uhrzeit_text(c["ende"]),
+            "laeuft": laeuft, "pause": st.state == "paused", "lage": cfg.get("leiste_lage") or "bottom"}
+
+
 class TvKameraView(HomeAssistantView):
     """Ohne HA-Anmeldung (der Fernseher hat keinen Schluessel) - geschuetzt durch das Geheimnis in der Adresse."""
 
@@ -137,6 +171,8 @@ class TvKameraView(HomeAssistantView):
                 return web.Response(status=503, text=str(err))
             return web.Response(body=b.content, content_type=b.content_type or "image/jpeg",
                                 headers={"Cache-Control": "no-store"})
+        if art == "leiste":   # Fortschritts-Leiste im Kamerabild (2026-12-08)
+            return web.json_response(_leiste(self.hass, e), headers={"Cache-Control": "no-store"})
         if art == "hls":
             from homeassistant.components.camera import async_request_stream
 
