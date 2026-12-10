@@ -94,6 +94,17 @@ const EN = {
   "4 Farben": "4 colors",
   "Wie gedruckt: Rot, Grün, Gelb, Blau": "As printed: red, green, yellow, blue",
   "Wie": "Like",
+  "Liste einfügen": "Paste list",
+  "Kopierte Bestellliste einfügen und ihre Farben am Modell zeigen": "Paste a copied order list and show its colors on the model",
+  "Den Text einer Bestellliste hier einfügen – das Modell zeigt danach genau diese Farben.": "Paste the text of an order list here – the model then shows exactly these colors.",
+  "Bestellliste als Text": "Order list as text",
+  "Farben übernehmen": "Apply colors",
+  "Farbcode": "Color code",
+  "Farbcode aus der Bestellliste eingeben, z. B. 2B4791": "Enter a color code from the order list, e.g. 2B4791",
+  "Keine Farben erkannt – bitte den ganzen Text der Bestellliste einfügen.": "No colors recognized – please paste the whole text of the order list.",
+  "von": "of",
+  "Teilen übernommen": "parts applied",
+  "nicht erkannt:": "not recognized:",
   "Gleiche Farbe wie": "Same color as",
   "Eigene Farbe – gilt für alle": "Custom color – applies to all",
   "Eigene Farbe": "Custom color",
@@ -149,6 +160,7 @@ const EN = {
   "Heute": "Today", "Morgen": "Tomorrow", "ganztägig": "all day", "Training": "Training", "Müllabfuhr": "Trash pickup", "Werkstatt": "Workshop",
 };
 
+export const EN_LISTE = EN;   // Liste einfuegen: deutsche und englische Namen erkennen
 export const t = (de) => (SPRACHE === "en" ? (EN[de] ?? de) : de);
 
 // Englische Tage/Monate fuer das Display

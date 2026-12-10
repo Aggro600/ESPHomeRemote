@@ -1,7 +1,7 @@
 // OpenRemote Rev6 - 3D-Showcase. Einstieg: Szene, Modelle, Display, Andocken, Bedienung.
 import * as THREE from "three";
 import { szeneBauen } from "./scene.js";
-import { t, SPRACHE, spracheWaehlen, seiteUebersetzen } from "./i18n.js";
+import { t, SPRACHE, spracheWaehlen, seiteUebersetzen, EN_LISTE } from "./i18n.js";
 import { modelleLaden, explosionSetzen, TEILE, PALETTE, STANDARD, farbeSetzen, fuzzySetzen } from "./models.js";
 import { Display, schriftenLaden } from "./display.js";
 import { Docking } from "./docking.js";
@@ -88,6 +88,7 @@ async function start() {
         ${t.fuzzy ? `<button class="pille klein" data-fuzzy="${k}" aria-pressed="false" title="${tx("Strukturierte Oberfläche wie mit der Slicer-Option Fuzzy Skin (nur Außenwände)")}">${tx("Fuzzy Skin")}</button>` : ""}
         ${t.original ? `<button class="pille klein" data-teil="${k}" data-hex="original" aria-pressed="false" title="${tx("Wie gedruckt: Rot, Grün, Gelb, Blau")}">${tx("4 Farben")}</button>` : ""}
         ${t.wie ? `<button class="pille klein" data-teil="${k}" data-hex="${t.wie}" aria-pressed="false" title="${tx("Gleiche Farbe wie")} ${tx(TEILE[t.wie].name)}">${tx("Wie")} ${tx(TEILE[t.wie].name)}</button>` : ""}
+        <input class="hexfeld" data-hexfeld="${k}" maxlength="7" spellcheck="false" autocomplete="off" placeholder="#RRGGBB" aria-label="${tx("Farbcode")} ${tx(t.name)}" title="${tx("Farbcode aus der Bestellliste eingeben, z. B. 2B4791")}">
         <label class="frei" title="${tx("Eigene Farbe – gilt für alle")} ${t.teile.length > 1 ? t.teile.length + " " + tx("Tasten") : tx("Teile")}"><input type="color" data-frei="${k}" value="${t.farbe.startsWith("#") ? t.farbe : "#101114"}"></label></div>
       <div class="farben">${PALETTE.map(([n, h]) => `<button class="farbe" data-teil="${k}" data-hex="${h}" aria-label="${tx(n)}" title="${tx(n)}" style="--f:${h}"></button>`).join("")}</div>
     </div>`).join("");
@@ -95,6 +96,8 @@ async function start() {
     farbeSetzen(teile, k, hex);
     (farbStand[k] ||= {}).farbe = hex;
     tafel.querySelectorAll(`[data-teil="${k}"][data-hex]`).forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.hex.toLowerCase() === hex.toLowerCase())));
+    const feld = tafel.querySelector(`[data-hexfeld="${k}"]`);
+    if (feld && document.activeElement !== feld) { feld.value = hex.startsWith("#") ? hex.toUpperCase() : ""; feld.classList.remove("falsch"); }
     if (hex.startsWith("#")) {
       tafel.querySelector(`[data-frei="${k}"]`).value = hex;
       tafel.querySelector(`.farbteil[data-teil="${k}"] .frei`).style.setProperty("--f", hex);
@@ -115,6 +118,28 @@ async function start() {
     merken();
   });
   tafel.addEventListener("input", (e) => { if (e.target.dataset.frei) { farbe(e.target.dataset.frei, e.target.value); merken(); } });
+  // Farbcode tippen/einfuegen (2026-12-10): mit oder ohne #, 6 oder 3 Stellen - gilt sofort, sobald er vollstaendig ist
+  const hexLesen = (s) => {
+    const m = String(s).trim().match(/^#?([0-9a-f]{6}|[0-9a-f]{3})$/i);
+    if (!m) return null;
+    const h = m[1].length === 3 ? m[1].replace(/./g, "$&$&") : m[1];
+    return "#" + h.toLowerCase();
+  };
+  tafel.addEventListener("input", (e) => {
+    const k = e.target.dataset.hexfeld;
+    if (!k) return;
+    const roh = e.target.value.trim(), hex = hexLesen(roh);
+    e.target.classList.toggle("falsch", !!roh && !hex && roh.replace("#", "").length >= 6);
+    if (hex && roh.replace("#", "").length === 6) { farbe(k, hex); merken(); }
+  });
+  tafel.addEventListener("change", (e) => {
+    const k = e.target.dataset.hexfeld;
+    if (!k) return;
+    const hex = hexLesen(e.target.value);
+    if (hex) { farbe(k, hex); merken(); e.target.value = hex.toUpperCase(); e.target.classList.remove("falsch"); }
+    else e.target.classList.toggle("falsch", !!e.target.value.trim());
+  });
+  tafel.addEventListener("keydown", (e) => { if (e.target.dataset.hexfeld && e.key === "Enter") e.target.blur(); });
   // Erster Besuch (nichts gemerkt): die Standardeinstellung; "wie"-Teile zuletzt, damit sie die richtige Farbe uebernehmen
   for (const k of Object.keys(TEILE).sort((a, b) => (TEILE[a].wie ? 1 : 0) - (TEILE[b].wie ? 1 : 0))) {
     const t = TEILE[k];
@@ -201,6 +226,55 @@ async function start() {
     kopieren.textContent = ok ? t("✓ Kopiert") : t("Kopieren ging nicht");
     setTimeout(() => { kopieren.textContent = t("Als Text kopieren"); }, 2200);
   };
+
+  // Bestellliste einfuegen (2026-12-10, Nutzer: "Text einfuegen und du stellst genau diese Farbe ein"): liest die Zeilen
+  // "• Teil: Farbname #RRGGBB, Fuzzy Skin" der Liste oben - deutsch oder englisch, egal in welcher Sprache die Seite steht
+  const norm = (s) => String(s).toLowerCase().replace(/[^a-z0-9äöüß]+/g, "");
+  const beide = (de) => [de, EN_LISTE[de] ?? de].map(norm);   // deutscher und englischer Text
+  const listeLesen = (text) => {
+    const erkannt = [], fremd = [], neu = {};
+    for (const zeile of String(text).split(/\r?\n/)) {
+      const m = zeile.match(/^\s*[•·*\-–]?\s*([^:]{2,40}):\s*(.+)$/);
+      if (!m) continue;
+      const name = norm(m[1]), wert = m[2].trim();
+      const k = Object.keys(TEILE).find((x) => beide(TEILE[x].name).includes(name));
+      if (!k) { if (/#?[0-9a-f]{6}\b/i.test(wert)) fremd.push(m[1].trim()); continue; }
+      const T = TEILE[k], w = norm(wert), e = { fuzzy: /fuzzy\s*skin/i.test(wert) };
+      const hex = (wert.match(/#?\b([0-9a-f]{6})\b/i) || [])[1];
+      if (T.original && beide("4 Farben").some((x) => w.startsWith(x))) e.farbe = "original";
+      else if (T.wie && beide("Wie").some((x) => beide(TEILE[T.wie].name).some((n) => w.startsWith(x + n)))) e.farbe = T.wie;
+      else if (hex) e.farbe = "#" + hex.toLowerCase();
+      else { const p = PALETTE.find(([n]) => beide(n).some((x) => w.startsWith(x))); if (p) e.farbe = p[1]; }
+      if (!e.farbe) { fremd.push(m[1].trim()); continue; }
+      neu[k] = e;
+      erkannt.push(k);
+    }
+    return { neu, erkannt, fremd };
+  };
+  const einf = $("einfuegen"), meldung = $("einfuegenMeldung");
+  const meld = (text, art) => { meldung.textContent = text; meldung.className = "einfuegen-meldung " + (art || ""); meldung.hidden = false; };
+  $("einfuegenKnopf").onclick = async () => {
+    meldung.hidden = true;
+    const ta = $("einfuegenText");
+    try { const c = await navigator.clipboard.readText(); if (c && /[•:]/.test(c) && listeLesen(c).erkannt.length) ta.value = c; } catch { /* ohne Freigabe: selbst einfuegen */ }
+    einf.showModal();
+    ta.focus();
+  };
+  $("einfuegenUebernehmen").onclick = () => {
+    const { neu, erkannt, fremd } = listeLesen($("einfuegenText").value);
+    if (!erkannt.length) return meld(t("Keine Farben erkannt – bitte den ganzen Text der Bestellliste einfügen."), "warn");
+    // erst die Grundteile, dann die "wie"-Teile (folgen der neuen Farbe)
+    for (const k of erkannt.sort((a, b) => (TEILE[a].wie ? 1 : 0) - (TEILE[b].wie ? 1 : 0))) {
+      farbe(k, neu[k].farbe);
+      if (TEILE[k].fuzzy) fuzzy(k, neu[k].fuzzy);
+    }
+    merken();
+    const n = erkannt.length, alle = Object.keys(TEILE).length;
+    meld(`✓ ${n} ${t("von")} ${alle} ${t("Teilen übernommen")}${fremd.length ? ` · ${t("nicht erkannt:")} ${fremd.join(", ")}` : ""}`, fremd.length || n < alle ? "warn" : "ok");
+    if (!fremd.length) setTimeout(() => einf.close(), 900);
+  };
+  $("einfuegenZu").onclick = $("einfuegenAbbrechen").onclick = () => einf.close();
+  einf.addEventListener("click", (e) => { if (e.target === einf) einf.close(); });
 
   function zuruecksetzen() {
     tour.stopp();

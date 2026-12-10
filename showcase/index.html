@@ -70,6 +70,7 @@
       <div id="farbTafel"></div>
       <div class="zeile liste-knoepfe">
         <button class="knopf" id="standardKnopf" title="Standardfarben laden">Standard laden</button>
+        <button class="knopf" id="einfuegenKnopf" title="Kopierte Bestellliste einfügen und ihre Farben am Modell zeigen">Liste einfügen</button>
         <button class="knopf haupt" id="listeKnopf" data-taste="L" title="Farbauswahl als Bestellliste anzeigen und kopieren">Bestellen</button>
       </div>
     </section>
@@ -98,6 +99,23 @@
     <footer>
       <button class="knopf" id="listeSchliessen">Schließen</button>
       <button class="knopf haupt" id="listeKopieren">Als Text kopieren</button>
+    </footer>
+  </dialog>
+
+  <dialog class="liste" id="einfuegen" aria-labelledby="einfuegenTitel">
+    <header>
+      <span class="liste-marke">Bestellliste</span>
+      <h3 id="einfuegenTitel">Liste einfügen</h3>
+      <p>Den Text einer Bestellliste hier einfügen – das Modell zeigt danach genau diese Farben.</p>
+      <button class="zu" id="einfuegenZu" aria-label="Schließen">×</button>
+    </header>
+    <div class="liste-text">
+      <textarea id="einfuegenText" rows="12" aria-label="Bestellliste als Text" spellcheck="false" placeholder="• Rückseite:  Schwarz #0B0C0E, Fuzzy Skin"></textarea>
+      <p class="einfuegen-meldung" id="einfuegenMeldung" hidden></p>
+    </div>
+    <footer>
+      <button class="knopf" id="einfuegenAbbrechen">Schließen</button>
+      <button class="knopf haupt" id="einfuegenUebernehmen">Farben übernehmen</button>
     </footer>
   </dialog>
 
