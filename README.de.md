@@ -341,6 +341,14 @@ Im Konfigurator: **Werkstatt → Neues Dock** legt die Gerätedatei an und spiel
 automatisch erkannt. Das Dock nutzt dieselben Secrets wie die Remote.
 IR-LED am Kabel (z. B. in einen Schrank) oder mehr IR-Leistung? Siehe [Dock: externe und zusätzliche IR-LEDs](docs/dock-ir-led.de.md).
 
+### Hardware-Test (optional)
+Platine selbst bestückt oder nach dem Löten prüfen? Im Konfigurator: **Werkstatt → Hardware-Test → Remote-Test anlegen /
+Dock-Test anlegen**, dann **Per USB flashen** und **In Home Assistant einbinden**. Der Test prüft jedes Bauteil einzeln
+(Remote: I2C-Chips, Speicher, Akku und Laden, Mikrofon-Pads, Speicherkarte, Display, Beleuchtung, Touch,
+Bewegungssensor, alle 24 Tasten, IR senden/empfangen, WLAN; Dock: 433-MHz-Chip Leitung für Leitung, Status-LEDs,
+IR-LED, Tasten, Ladekontakte, Speicher, WLAN) und sagt live, was du jeweils tun musst. Danach die normale Firmware
+wieder aufspielen.
+
 ### Streamer-App (optional)
 
 Für das Menü auf dem Fernseher, die Kamera auf dem Fernseher, die Soundbar per HDMI-CEC, Titel, Cover und das

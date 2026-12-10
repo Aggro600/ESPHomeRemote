@@ -1280,8 +1280,50 @@ async def ws_aufraeumen(hass: HomeAssistant, connection: websocket_api.ActiveCon
     connection.send_result(msg["id"], {"ordner": ordner})
 
 
+# Hardware-Test fuer alle (2026-12-10, Nutzer: "Warum soll der Hardware-Test nur lokal bleiben? ... Fuer Dock und
+# Remote"): ohne Entwickler-Einrichtung legt der Konfigurator eine kleine Datei an, die den Test als Paket von GitHub
+# holt (wie neue Remotes/Docks). Name/friendly_name stehen hier, damit test_dateien() sie findet.
+TEST_PAKETE = {False: ("hardware-test.yaml", "remote-hardware-test", "Remote Hardware-Test", "esphomeremote-hardware-test.yaml"),
+               True: ("dock-hardware-test.yaml", "dock-hardware-test", "Dock Hardware-Test", "esphomeremote-dock-hardware-test.yaml")}
+
+
+def test_anlegen(dock: bool) -> str:
+    datei, name, friendly, paket = TEST_PAKETE[dock]
+    pfad = ESPHOME_DIR / datei
+    if pfad.exists():
+        raise ValueError(f"{datei} gibt es schon")
+    try:
+        sec = (ESPHOME_DIR / "secrets.yaml").read_text(encoding="utf-8")
+    except OSError:
+        sec = ""
+    fehlt = [k for k in ("wifi_ssid", "wifi_password", "ota_pw", "ap_password") if not re.search(rf"^{k}\s*:", sec, re.M)]
+    if fehlt:
+        raise ValueError("In der secrets.yaml des ESPHome-Add-ons fehlen: " + ", ".join(fehlt) + " (siehe README, Schritt 3)")
+    pfad.write_text(
+        f"# {friendly} - angelegt im Konfigurator ({time.strftime('%Y-%m-%d')}). Test von GitHub (Zweig {zweig()}).\n"
+        "# Danach die eigentliche Firmware wieder aufspielen. Die Datei kann liegen bleiben (fuer die naechste Platine).\n"
+        f"esphome:\n  name: {name}\n  friendly_name: {friendly}\n\n"
+        "substitutions:\n  wifi_ssid:     !secret wifi_ssid\n  wifi_password: !secret wifi_password\n"
+        "  ota_pw:        !secret ota_pw\n  ap_password:   !secret ap_password\n\n"
+        f"packages:\n  test:\n    url: https://github.com/Aggro600/ESPHomeRemote\n    ref: {zweig()}\n"
+        f"    files: [{paket}]\n    refresh: 0s\n", encoding="utf-8")
+    return datei
+
+
+@websocket_api.websocket_command({vol.Required("type"): "esphomeremote/fw_test_anlegen", vol.Required("dock"): bool})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_test_anlegen(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
+    try:
+        datei = await hass.async_add_executor_job(test_anlegen, msg["dock"])
+    except ValueError as err:
+        connection.send_error(msg["id"], "test", str(err))
+        return
+    connection.send_result(msg["id"], {"datei": datei})
+
+
 def registrieren(hass: HomeAssistant) -> None:
-    for fn in (ws_liste, ws_installieren, ws_job, ws_abbrechen, ws_verschieben, ws_schlange, ws_sperren, ws_vormerken, ws_test_wiederholen, ws_entwickler, ws_umstellen, ws_aufraeumen):
+    for fn in (ws_liste, ws_installieren, ws_job, ws_abbrechen, ws_verschieben, ws_schlange, ws_sperren, ws_vormerken, ws_test_wiederholen, ws_entwickler, ws_umstellen, ws_aufraeumen, ws_test_anlegen):
         websocket_api.async_register_command(hass, fn)
     hass.http.register_view(FirmwareView(hass))
 

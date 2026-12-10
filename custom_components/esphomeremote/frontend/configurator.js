@@ -6310,7 +6310,7 @@ const FirmwareTab = {
         <div class="row" style="margin-top:6px"><button class="btn small" data-a="fw_bruecke_eintraege" ${beschaeftigt ? "disabled" : ""}><ha-icon icon="mdi:swap-horizontal"></ha-icon>ESPHome-Einträge auf die Brücke stellen</button></div></div>` : ""}
       ${this._fwDockHtml()}
       ${this._fwStreamerHtml()}
-      ${inWerk ? "" : this._fwTestHtml()}
+      ${inWerk ? "" : this._fwTestHtml(true)}
     </div>`;
   },
   // Bereich Dockingstation oben: Kurzstatus der Docks; Anlegen/Flashen/Einbinden gibt es nur im Bereich Firmware
@@ -6354,21 +6354,27 @@ const FirmwareTab = {
   },
   // Hardware-Test (2026-10-22, hardware-test.yaml; vorher nur Mikrofon): Platine Bauteil fuer Bauteil pruefen.
   // Zustaende live aus hass.states (Entitaeten des Testgeraets), Knoepfe fuer Sichtpruefungen (OK/Fehler).
-  _fwTestHtml() {
+  _fwTestHtml(nurDa = false) {
     const fw = this.s.fw;
     const tests = (fw.geraete || []).filter((g) => g.art === "test");
-    if (!tests.length) return "";
+    if (nurDa && !tests.length) return "";   // Anlegen nur in der Werkstatt
+    // Ohne Entwickler-Einrichtung (2026-12-10, Nutzer: Hardware-Test fuer alle): Testdatei anlegen (holt den Test von GitHub)
+    const fehlt = [[false, "Remote-Test anlegen", "mdi:remote"], [true, "Dock-Test anlegen", "mdi:access-point"]]
+      .filter(([d]) => !tests.some((g) => !!g.dock === d));
+    const anlegen = fehlt.length ? `<div class="zeile">${fehlt.map(([d, txt, icon]) =>
+      `<button class="btn small ghost" data-a="hw_anlegen" data-dock="${d ? 1 : 0}"><ha-icon icon="${icon}"></ha-icon>${esc(txt)}</button>`).join("")}
+      <small class="note">Legt eine kleine Datei im ESPHome-Ordner an – danach erscheint hier der Test mit „Per USB flashen“.</small></div>` : "";
     // Dock-Test (2026-12-07, Nutzer: "direkt darunter"): Remote-Tests zuerst, dann die Docks
     const karten = [...tests.filter((g) => !g.dock), ...tests.filter((g) => g.dock)].map((g) => this._fwKarte(g, g.test?.werte?.length ? this._hwTestHtml(g) : `<ol class="schritte">
          <li>${g.dock ? "Dock-Platine (ESP32-C3) per USB an diesen Computer stecken und „Per USB flashen“ (Chrome/Edge; erkennt der Browser sie nicht: BOOT halten, RESET tippen, BOOT loslassen). Läuft schon eine Dock-Firmware darauf, geht es auch per WLAN." : "Platine per USB an diesen Computer stecken und „Per USB flashen“ (Chrome/Edge). Läuft schon eine Remote-Firmware darauf, geht es auch per WLAN."}</li>
          <li>Sie verbindet sich mit dem WLAN – dann „In Home Assistant einbinden“.</li>
          <li>Der Test startet von selbst. Hier erscheinen danach alle Bauteile mit Ergebnis und was du jeweils tun musst.</li>
          <li>${g.dock ? "Am Ende die Dock-Firmware wieder aufspielen (Docks › Firmware, oder „Neues Dock“)." : "Am Ende die Remote-Firmware wieder aufspielen (Fernbedienungen › Firmware, oder „Neue Fernbedienung“)."}</li></ol>`)).join("");
-    return `<details class="werkgr" data-klapp="werk-hwtest"><summary><h3><ha-icon icon="mdi:clipboard-check-outline"></ha-icon>Hardware-Test</h3><small>${tests.length} Platine${tests.length === 1 ? "" : "n"}</small></summary>
+    return `<details class="werkgr" data-klapp="werk-hwtest"><summary><h3><ha-icon icon="mdi:clipboard-check-outline"></ha-icon>Hardware-Test</h3><small>${tests.length ? `${tests.length} Platine${tests.length === 1 ? "" : "n"}` : "Platine prüfen"}</small></summary>
       <p class="hint">Prüft eine Remote-Platine Bauteil für Bauteil: Chips am I2C-Bus, Speicher, Akku und Laden, Mikrofon (je Pad), Speicherkarte,
         Display, Beleuchtung, Touch, Bewegungssensor, alle 24 Tasten, Infrarot senden und empfangen, WLAN. Der Dock-Test darunter prüft eine Dock-Platine:
         433-MHz-Chip (jede Leitung einzeln), Status-LEDs, IR-Sender, Tasten, Ladekontakte, Speicher, WLAN. Was nur du sehen kannst, bestätigst du hier mit OK oder Fehler.</p>
-      ${karten}</details>`;
+      ${karten}${anlegen}</details>`;
   },
   _hwTestHtml(g) {
     const st = this._hass.states, T = g.test, kn = T.knoepfe || {};
@@ -6574,6 +6580,13 @@ const FirmwareTab = {
         } catch (e) { this.s.msg = { err: true, text: e.message || String(e) }; }
         return true;
       }
+      case "hw_anlegen":
+        try {
+          const r = await this._hass.callWS({ type: "esphomeremote/fw_test_anlegen", dock: t.dataset.dock === "1" });
+          this.s.msg = { text: `${r.datei} angelegt – jetzt die Platine per USB flashen.` };
+          await this._fwLaden();
+        } catch (e) { this.s.msg = { err: true, text: "Hardware-Test: " + (e.message || e) }; }
+        return true;
       case "hw_knopf":
         try { await this._hass.callService("button", "press", { entity_id: t.dataset.e }); }
         catch (e) { this.s.msg = { err: true, text: "Hardware-Test: " + (e.message || e) }; }

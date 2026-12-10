@@ -1,0 +1,954 @@
+# ESPHomeRemote - Remote-Hardware-Test (wird als Paket geladen, automatisch erzeugt aus
+# hardware-test.yaml). Einbinden: Konfigurator > Werkstatt > Hardware-Test > "Remote-Test anlegen".
+# ============================================================================
+# HARDWARE-TEST  -  prueft eine Open-Remote-Platine (Rev6) Bauteil fuer Bauteil
+# (2026-10-22, vorher platinen-test.yaml: nur Tasten + Mikrofon)
+#
+# Ergebnisse im Konfigurator: Firmware & Geraete > Hardware-Test (oder im Log, alle 15 s eine Zusammenfassung).
+# Danach die eigentliche Firmware (remote-wz-<name>-halink.yaml) wieder aufspielen.
+#
+# Von selbst geprueft:
+#   I2C-Bus (Tastenchip, Akku-Messchip, Bewegungssensor, Touch), Speicher (PSRAM/Flash), Akku-Spannung,
+#   Mikrofon (elektrisch je Pad + echter Ton), Speicherkarte (Einbinden, Schreiben, Lesen), WLAN-Empfang,
+#   Bewegungssensor (Kennung + Schwerkraft), IR-Sender -> IR-Empfaenger (Eigenecho, z. B. ueber Hand/Papier)
+# Mit dir zusammen (der Konfigurator sagt, was zu tun ist):
+#   Tasten (jede einmal druecken), Touch (vier Ecken antippen), Bewegung (schuetteln = Weck-Leitung INT1),
+#   Laden (Kabel anstecken), Display und Beleuchtung (anschauen, im Konfigurator OK/Fehler), IR-Sender
+#   (falls kein Eigenecho: Handykamera auf die IR-LED)
+# S26 ist die Reset-Taste (ESP_EN): Druecken startet die Platine neu, der Test beginnt von vorn.
+# ============================================================================
+
+substitutions:
+  # Pinbelegung Open Remote Rev6 (wie templates/remote.yaml)
+  nr_mic_vdd:  "45"
+  nr_mic_sd:   "7"
+  nr_mic_sck:  "15"
+  nr_mic_ws:   "17"
+  nr_sd_power: "16"
+  nr_sd_cs:    "18"
+
+esphome:
+  name: remote-hardware-test
+  friendly_name: Remote Hardware-Test
+  includes:
+    - hardware-test.h
+  on_boot:
+    # +VSW an (GPIO38 LOW -> Q4): versorgt Panel, Touch und die I2C-Pull-ups - ohne die
+    # erreicht der Prozessor den Tastenchip TCA8418 nicht (wie in templates/remote.yaml).
+    - priority: 1100
+      then:
+        - lambda: |-
+            gpio_hold_dis(GPIO_NUM_38);
+            gpio_reset_pin(GPIO_NUM_38);
+            gpio_set_direction(GPIO_NUM_38, GPIO_MODE_OUTPUT);
+            gpio_set_level(GPIO_NUM_38, 0);
+            gpio_hold_dis(GPIO_NUM_9);
+            hwt::schlaf_aufwachen();   // Haltungen aus dem Tiefschlaf loesen (2026-11-30)
+            delay(50);
+    - priority: 900
+      then:
+        - lambda: |-
+            // Speicherkarte zuerst sicher aus und abgewaehlt (HIGH = aus bzw. nicht gewaehlt),
+            // sonst stoert sie auf der gemeinsamen Leitung SD/MISO
+            for (int n : {${nr_sd_power}, ${nr_sd_cs}}) {
+              gpio_reset_pin((gpio_num_t) n);
+              gpio_set_direction((gpio_num_t) n, GPIO_MODE_OUTPUT);
+              gpio_set_level((gpio_num_t) n, 1);
+            }
+            delay(50);
+            const gpio_num_t VDD = (gpio_num_t) ${nr_mic_vdd};
+            const gpio_num_t pins[3] = {(gpio_num_t) ${nr_mic_sd},
+                                        (gpio_num_t) ${nr_mic_sck},
+                                        (gpio_num_t) ${nr_mic_ws}};
+            auto vdd = [&](int an) {
+              gpio_reset_pin(VDD);
+              gpio_set_direction(VDD, GPIO_MODE_OUTPUT);
+              gpio_set_level(VDD, an);
+              delay(300);
+            };
+            auto haelt_high = [](gpio_num_t p) -> int {
+              gpio_reset_pin(p);
+              gpio_set_direction(p, GPIO_MODE_OUTPUT);
+              gpio_set_level(p, 1);
+              delayMicroseconds(3000);
+              gpio_set_direction(p, GPIO_MODE_INPUT);
+              gpio_set_pull_mode(p, GPIO_FLOATING);
+              return gpio_get_level(p);
+            };
+            int mit[3], ohne[3];
+            vdd(1); for (int i = 0; i < 3; i++) mit[i]  = haelt_high(pins[i]);
+            vdd(0); for (int i = 0; i < 3; i++) ohne[i] = haelt_high(pins[i]);
+            vdd(1);
+            // Angeloetet heisst: mit Versorgung haelt die Leitung ihren Pegel,
+            // ohne Versorgung wird sie von den Schutzdioden nach unten gezogen.
+            int *erg[3] = {&id(erg_sd), &id(erg_sck), &id(erg_ws)};
+            for (int i = 0; i < 3; i++)
+              *erg[i] = (mit[i] == 1 && ohne[i] == 0) ? 1 : 0;
+            // SD: Ausgang des Mikrofons - mit Versorgung darf er LOW halten. Gewertet wird nur das Klemmen
+            // ohne Versorgung; das endgueltige Urteil faellt mit dem Ton (siehe t_sd).
+            id(erg_sd) = ohne[0] == 0 ? 1 : 0;
+            char roh[64];
+            snprintf(roh, sizeof(roh), "SD %d/%d  SCK %d/%d  WS %d/%d (mit/ohne VDD)",
+                     mit[0], ohne[0], mit[1], ohne[1], mit[2], ohne[2]);
+            id(rohwerte) = roh;
+            ESP_LOGW("test", "Rohwerte %s", roh);
+            // Wirkt das Abschalten der Versorgung ueberhaupt irgendwo?
+            id(erg_vdd) = (ohne[0] == 0 || ohne[1] == 0 || ohne[2] == 0) ? 1 : 0;
+    - priority: 100
+      then:
+        - lambda: |-
+            ESP_LOGW("test", "=== Hardware-Test gestartet - Anleitung im Konfigurator (Firmware & Geraete) ===");
+            // gemerkter Bildschirm: Testbild oder gleich die Uebersicht (Nutzer 2026-11-30: "immer da bleiben")
+            hwt::modus() = id(bild_modus);
+            if (hwt::modus() == 0) hwt::testbild_voll(id(anzeige), id(f_mini));
+            else hwt::schmutz() = true;
+            hwt::bewegung_start(id(hauptbus));
+        - output.turn_on: tastenlicht
+        - script.execute: licht_zeigen
+        - script.execute: ir_senden
+        - delay: 3s
+        # Mikrofon (Speicherkarte aus - sie teilt sich die Leitungen)
+        - microphone.capture: remote_mic
+        - delay: 6s
+        - microphone.stop_capture: remote_mic
+        - lambda: 'id(ton) = id(pegel) > 40 && id(pegel) < 4000000;'
+        - globals.set: {id: fertig, value: "true"}
+        - delay: 500ms
+        # Speicherkarte: erst jetzt, das Mikrofon ist fertig (gemeinsame Leitungen). MIC_VDD bleibt an, sonst
+        # zieht das stromlose Mikrofon MISO nach Low (s. templates/remote.yaml, sd_card).
+        - script.execute: sd_pruefen
+        - script.execute: alles_auffrischen
+        - script.execute: bericht
+        - component.update: t_letzte   # "noch keine" statt "unbekannt" in HA
+        - component.update: t_start
+        - lambda: 'ESP_LOGW("schlaf", "Gestartet: %s", hwt::weckgrund());'
+
+esp32:
+  board: esp32-s3-devkitc1-n16r8
+  # wie templates/remote.yaml - ohne stand im Image der ESPHome-Standard 4 MB (Speicher-Test meldete Fehler, 2026-11-30)
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+logger:
+  level: DEBUG
+  # USB-Buchse -> CH340 -> UART0 (GPIO43/44): Log direkt ueber das USB-Kabel
+  hardware_uart: UART0
+  baud_rate: 115200
+
+api:
+  encryption: {}   # Schluessel vergibt Home Assistant beim Einbinden
+  # Testbefehl (2026-12-08, Nutzer: wie beim Dock-Test im Konfigurator waehlbar): HA kodiert den gewaehlten
+  # IR-Befehl (IR-Geraete der Dockingstation), bleibt gespeichert; Knopf "IR-Test senden" schickt ihn
+  actions:
+    - action: testcode
+      variables: {zeiten: "int[]", frequenz: int, name: string}
+      then:
+        - lambda: |-
+            auto &z = id(tc_zeiten);
+            const size_t n = std::min(zeiten.size(), z.size());
+            for (size_t i = 0; i < n; i++) z[i] = zeiten[i];
+            id(tc_anzahl) = (int) n;
+            id(tc_freq) = frequenz > 0 ? frequenz : 38000;
+            auto &nm = id(tc_name);
+            nm.fill(0);
+            strncpy(nm.data(), name.c_str(), nm.size() - 1);
+        - component.update: t_testbefehl
+        - script.execute: ir_test
+    - action: testcode_standard
+      then:
+        - lambda: 'id(tc_anzahl) = 0; id(tc_name).fill(0);'
+        - component.update: t_testbefehl
+        - script.execute: ir_test
+
+ota:
+  - platform: esphome
+    # gleiches Passwort wie die Remote-Firmware, sonst lehnt sie das Update ab
+    password: "${ota_pw}"
+
+wifi:
+  ssid: "${wifi_ssid}"
+  password: "${wifi_password}"
+  ap:
+    ssid: Hardware-Test Hotspot
+    password: "${ap_password}"
+
+captive_portal:
+
+# Testbefehl bald dauerhaft speichern (Standard: erst nach 1 min)
+preferences:
+  flash_write_interval: 5s
+
+external_components:
+  - source: {type: git, url: https://github.com/Aggro600/ESPHomeRemote, ref: stabil, path: components}
+    refresh: 0s
+    components: [tca8418, ili9341_i80, ft63x6, max17048, sd_card]
+
+i2c:
+  id: hauptbus
+  sda: GPIO20
+  scl: GPIO19
+  scan: true
+
+tca8418:
+  id: keypad
+  address: 0x34
+  interrupt_pin:
+    number: GPIO8
+  rows: 5
+  columns: 5
+  extra_gpi_pins: [5]   # ROW5 = Ein/Aus-Taste S17 -> Code 102
+  debounce: 20ms
+  long_press: 600ms
+  on_key:
+    - lambda: |-
+        ptest::ereignis(keycode, pressed);
+        // Taste "Lauter" (S8, Code 33) = Testbefehl senden + Eigenecho pruefen (2026-12-08, Nutzer)
+        if (keycode == 33 && pressed) id(ir_test).execute();
+        hwt::schmutz() = true;   // Uebersicht: gedrueckte Taste hervorheben
+        id(t_tasten).update();
+        id(t_tastenstand).update();
+        id(t_fehlen).update();
+
+display:
+  - platform: ili9341_i80
+    id: anzeige
+    cs_pin: GPIO39
+    dc_pin: GPIO40
+    wr_pin: GPIO41
+    rd_pin: GPIO42
+    enable_pin: {number: GPIO38}
+    invert_colors: true
+    data_pins: [GPIO48, GPIO47, GPIO21, GPIO14, GPIO13, GPIO12, GPIO11, GPIO10]
+    dimensions: {width: 240, height: 320}
+    bus_frequency: 20MHz
+    update_interval: never
+
+touchscreen:
+  - platform: ft63x6
+    id: beruehrung
+    display: anzeige
+    update_interval: 20ms
+    transform:
+      mirror_x: true
+      mirror_y: true
+    on_touch:
+      - lambda: |-
+          hwt::beruehrt(id(anzeige), touch.x, touch.y);
+          id(t_touch).update();
+
+sensor:
+  - platform: max17048
+    voltage:
+      id: akku_v
+      name: "Akku Spannung"
+      entity_category: diagnostic
+    battery_level:
+      id: akku_pct
+      name: "Akku Ladestand"
+      entity_category: diagnostic
+      on_value:
+        - component.update: t_akku
+        - lambda: 'hwt::schmutz() = true;'   # Uebersicht: Prozent aktuell halten
+    update_interval: 5s
+  - platform: wifi_signal
+    id: wlan_db
+    name: "WLAN Signal"
+    entity_category: diagnostic
+    update_interval: 10s
+
+binary_sensor:
+  # TP4056 ~CHRG (GPIO1, LOW = laedt) - wie templates/remote.yaml
+  - platform: gpio
+    id: laedt
+    pin: {number: GPIO1, mode: {input: true, pullup: true}, inverted: true}
+    on_press:
+      - globals.set: {id: laden_gesehen, value: "true"}
+      - component.update: t_laden
+    on_state:
+      - lambda: 'hwt::schmutz() = true;'   # Uebersicht: "lädt" / "lädt nicht" sofort
+
+output:
+  # Tastenbeleuchtung SW_BL - zum Sichtpruefen der LEDs D6-D16 dauerhaft an
+  - platform: gpio
+    id: tastenlicht
+    pin: GPIO46
+  # Display-Beleuchtung GPIO9 -> Q3 (P-MOSFET), LOW = an
+  - platform: ledc
+    id: displaylicht
+    pin: {number: GPIO9, inverted: true}
+    frequency: 20000Hz
+
+# IR-Sender (D2 an Q5, GPIO5 aktiv-LOW) und Empfaenger (U6, OUT = GPIO4, Versorgung GPIO6) - wie templates/remote.yaml
+remote_transmitter:
+  id: ir_tx
+  pin: {number: GPIO5, inverted: true}
+  carrier_duty_percent: 50%
+
+remote_receiver:
+  id: ir_rx
+  pin: {number: GPIO4, inverted: true, mode: {input: true}}
+  use_dma: true
+  rmt_symbols: 512
+  idle: 12ms
+  # Eigenecho zaehlt nur, solange wir gerade senden; waehrend wir senden (auch den Testbefehl) gilt nichts als
+  # fremde Fernbedienung (2026-12-08: sonst meldete der eigene Testbefehl den Empfaenger als OK)
+  on_nec:
+    - lambda: |-
+        if (id(ir_sendet)) {
+          if (id(ir_testlauf) || (x.address == 0x1234 && x.command == 0xA956)) { id(ir_eigen) = true; ESP_LOGI("ir", "Eigenes Signal empfangen"); }
+        } else { id(ir_fremd) = true; ESP_LOGI("ir", "Fremde Fernbedienung (NEC 0x%04X/0x%04X)", x.address, x.command); }
+  on_raw:
+    - lambda: |-
+        if (x.size() >= 16 && id(ir_sendet) && id(ir_testlauf) && !id(ir_eigen)) {
+          id(ir_eigen) = true; ESP_LOGI("ir", "Eigenes Signal (Testbefehl) empfangen");
+        }
+        if (x.size() >= 16 && !id(ir_sendet) && !id(ir_eigen)) { id(ir_fremd) = true; }
+
+sd_card:
+  id: sdkarte
+  clk_pin: GPIO15
+  mosi_pin: GPIO17
+  miso_pin: GPIO7
+  cs_pin: GPIO18
+  power_pin: GPIO${nr_sd_power}
+  mount_point: /sd
+  frequency: 8000kHz
+  mount_on_boot: false
+
+interval:
+  - interval: 15s
+    then:
+      - script.execute: bericht
+  - interval: 500ms
+    then:
+      - lambda: |-
+          hwt::bewegung_messen(id(hauptbus));
+          // Weck-Leitung INT1 (GPIO2): geht bei Bewegung auf HIGH, bis INT1_SRC gelesen ist
+          if (hwt::bew().scharf && gpio_get_level(GPIO_NUM_2)) {
+            if (!hwt::bew().int_gesehen) ESP_LOGI("bewegung", "INT1 (GPIO2) ausgeloest - Weck-Leitung ok");
+            hwt::bew().int_gesehen = true;
+            uint8_t x; hwt::reg_lesen(id(hauptbus), 0x19, 0x31, &x, 1);
+          }
+  - interval: 2s
+    then:
+      - script.execute: alles_auffrischen
+  # Gesten (einzeln/doppelt/lang) wie in der Remote-Firmware: Ergebnis an HA und aufs Display
+  - interval: 20ms
+    then:
+      - lambda: |-
+          // Knoepfe der Uebersicht (Sichtpruefungen am Geraet bestaetigen)
+          const int a = hwt::aktion();
+          hwt::aktion() = 0;
+          // Tiefschlaf (2026-11-30): Knopf zweimal tippen, Ein/Aus 3 s halten oder HA-Knopf
+          const uint32_t jetzt = millis();
+          if (a == 10) {
+            if (hwt::schlaf_frage() != 0) hwt::schlaf_wunsch();
+            else hwt::schlaf_frage() = jetzt;
+            hwt::schmutz() = true;
+          } else if (hwt::schlaf_frage() != 0 && jetzt - hwt::schlaf_frage() > 3000) {
+            hwt::schlaf_frage() = 0;
+            hwt::schmutz() = true;
+          }
+          {
+            static bool gehalten = false;
+            const int ein_aus = ptest::ANZAHL - 1;   // S17 Ein/Aus
+            const bool unten = ptest::st().unten & (1u << ein_aus);
+            if (!unten) gehalten = false;
+            else if (!gehalten && jetzt - ptest::st().seit[ein_aus] > 3000) { gehalten = true; hwt::schlaf_wunsch(); }
+          }
+          if (hwt::schlaf_stufe() > 0) {
+            hwt::schlaf_frage() = 0;
+            hwt::schlaf_takt(id(anzeige), id(f_mini), id(f_winz), id(hauptbus), id(laedt).state,
+                             !std::isnan(id(akku_v).state), jetzt);
+            if (hwt::schlaf_stufe() > 0) return;
+          }
+          if (a == 1 || a == 2) { id(urteil_display) = a; id(t_display).update(); }
+          else if (a == 3) hwt::modus_setzen(0);
+          else if (a == 11) hwt::gewaehlt() = -1;
+          else if (a >= 100) {
+            // Zeile antippen (2026-12-09): nochmal tippen hebt die Auswahl auf; Beleuchtung zeigt gleich hell-dunkel-hell
+            const int i = a - 100;
+            hwt::gewaehlt() = hwt::gewaehlt() == i ? -1 : i;
+            if (hwt::gewaehlt() >= 0 && i < (int) hwt::namen().size()) hwt::gewaehlt_name() = hwt::namen()[i];
+            if (hwt::gewaehlt() >= 0 && hwt::gewaehlt_name() == "Beleuchtung") id(licht_zeigen).execute();
+          }
+          else if (a == 4 || a == 5) { id(urteil_licht) = a - 3; id(t_licht).update(); }
+          else if (a == 6) id(licht_zeigen).execute();
+          else if (a == 7 || a == 8) { id(urteil_ir) = a - 6; id(t_ir_tx).update(); }
+          else if (a == 9) { id(ir_versuche) += 1; id(ir_senden).execute(); }
+          if (a != 0 && a != 3) { id(t_gesamt).update(); hwt::schmutz() = true; }
+          const bool g = ptest::geste_takt(millis());
+          if (g) id(t_letzte).update();
+          hwt::auto_pruefen(millis());
+          if (hwt::wechsel()) {
+            hwt::wechsel() = false;
+            id(bild_modus) = hwt::modus();
+            if (hwt::modus() == 0) {
+              hwt::testbild_voll(id(anzeige), id(f_mini));
+              hwt::taste_zeigen(id(anzeige), id(f_gross), id(f_klein));   // letzte Geste, falls schon eine da ist
+            } else hwt::schmutz() = true;
+          }
+          if (hwt::modus() == 0) {
+            if (g) hwt::taste_zeigen(id(anzeige), id(f_gross), id(f_klein));
+          } else if (g || hwt::schmutz()) {
+            hwt::schmutz() = false;
+            std::vector<hwt::Zeile> z;
+            for (auto *t : {id(t_i2c), id(t_speicher), id(t_akku), id(t_laden), id(t_display), id(t_licht), id(t_touch),
+                            id(t_tasten), id(t_bewegung), id(t_mikro), id(t_sdkarte), id(t_ir_tx), id(t_ir_rx), id(t_wlan)})
+              z.push_back({std::string(t->get_name().c_str()), t->state});
+            // Akku und Laden mit Wert statt "OK" (2026-12-09, Nutzer: Prozent und ob er laedt auf dem Display)
+            char b[32];
+            for (auto &zz : z) {
+              if (zz.name == "Akku" && !std::isnan(id(akku_v).state)) {
+                snprintf(b, sizeof(b), "%.0f %% · %.2f V", id(akku_pct).state, id(akku_v).state);
+                zz.rechts = b;
+              } else if (zz.name == "Laden") {
+                zz.rechts = id(laedt).state ? "lädt" : (!std::isnan(id(akku_pct).state) && id(akku_pct).state > 97 ? "voll / kein Kabel" : "lädt nicht");
+              }
+            }
+            hwt::uebersicht(id(anzeige), z, id(f_mini), id(f_winz));
+          }
+
+script:
+  - id: ir_senden
+    then:
+      - lambda: |-
+          gpio_reset_pin(GPIO_NUM_6);
+          gpio_set_direction(GPIO_NUM_6, GPIO_MODE_OUTPUT);
+          gpio_set_level(GPIO_NUM_6, 1);   // IR_VCC: Empfaenger versorgen
+      - delay: 200ms
+      - globals.set: {id: ir_sendet, value: "true"}
+      - remote_transmitter.transmit_nec: {address: 0x1234, command: 0xA956, repeat: {times: 3, wait_time: 120ms}}
+      - delay: 1s
+      - globals.set: {id: ir_sendet, value: "false"}
+      - lambda: |-
+          if (id(ir_eigen)) ESP_LOGW("test", "IR: Eigenecho empfangen - Sender und Empfaenger OK");
+          else if (id(ir_versuche) > 0) ESP_LOGW("test", "IR: KEIN Eigenecho (Versuch %d) - IR-LED D2 / Q5 / GPIO5 pruefen", id(ir_versuche));
+      - component.update: t_ir_tx
+      - component.update: t_ir_rx
+      - component.update: t_gesamt
+  # Testbefehl an ein echtes Geraet (Standard: Sony-Fernseher lauter)
+  - id: ir_test
+    mode: single
+    then:
+      - lambda: |-
+          gpio_reset_pin(GPIO_NUM_6);
+          gpio_set_direction(GPIO_NUM_6, GPIO_MODE_OUTPUT);
+          gpio_set_level(GPIO_NUM_6, 1);   // IR_VCC: Empfaenger versorgen (Eigenecho)
+          id(ir_versuche) += 1;
+      - delay: 100ms
+      - globals.set: {id: ir_testlauf, value: "true"}
+      - globals.set: {id: ir_sendet, value: "true"}
+      - if:
+          condition:
+            lambda: 'return id(tc_anzahl) > 0;'
+          then:
+            - remote_transmitter.transmit_raw:
+                transmitter_id: ir_tx
+                carrier_frequency: !lambda 'return (uint32_t) id(tc_freq);'
+                code: !lambda |-
+                  const auto &z = id(tc_zeiten);
+                  return std::vector<int32_t>(z.begin(), z.begin() + std::min<int>(id(tc_anzahl), z.size()));
+          else:
+            - remote_transmitter.transmit_sony:
+                transmitter_id: ir_tx
+                data: 0x490
+                nbits: 12
+                repeat: {times: 3, wait_time: 25ms}
+      - delay: 500ms
+      - globals.set: {id: ir_sendet, value: "false"}
+      - globals.set: {id: ir_testlauf, value: "false"}
+      - lambda: |-
+          ESP_LOGW("test", "IR: Testbefehl gesendet (%s) - %s", id(t_testbefehl).state.c_str(),
+                   id(ir_eigen) ? "Eigenecho empfangen, Sender + Empfaenger OK"
+                                : "kein Eigenecho (Hand/Papier 5 cm vor die Spitze halten)");
+      - component.update: t_ir_tx
+      - component.update: t_ir_rx
+      - component.update: t_gesamt
+  # Display-Beleuchtung einmal hell -> dunkel -> hell: zeigt, dass die Helligkeit regelbar ist
+  - id: licht_zeigen
+    then:
+      - output.set_level: {id: displaylicht, level: 100%}
+      - delay: 1500ms
+      - output.set_level: {id: displaylicht, level: 10%}
+      - delay: 1500ms
+      - output.set_level: {id: displaylicht, level: 100%}
+  - id: sd_pruefen
+    then:
+      - lambda: |-
+          auto *sd = id(sdkarte);
+          if (!sd->mount()) { id(sd_stand) = "FEHLER - keine Karte erkannt (steckt eine? sonst Lötstellen am Kartenhalter)"; return; }
+          const std::string inhalt = "Open Remote Hardware-Test " + std::to_string(millis());
+          std::string zurueck;
+          const bool w = sd->write_text("hwtest.txt", inhalt), r = w && sd->read_text("hwtest.txt", zurueck, 256);
+          sd->remove_file("hwtest.txt");
+          char z[96];
+          if (r && zurueck == inhalt)
+            snprintf(z, sizeof(z), "OK - %.1f GB, Schreiben und Lesen gehen", sd->card_size_bytes() / 1e9);
+          else snprintf(z, sizeof(z), "FEHLER - Karte da (%.1f GB), %s geht nicht", sd->card_size_bytes() / 1e9, w ? "Lesen" : "Schreiben");
+          id(sd_stand) = z;
+          sd->unmount();
+          ESP_LOGW("sd", "%s", z);
+  - id: alles_auffrischen
+    then:
+      - component.update: t_gnd
+      - component.update: t_vdd
+      - component.update: t_sd
+      - component.update: t_sck
+      - component.update: t_ws
+      - component.update: t_lr
+      - component.update: t_mikro
+      - component.update: t_pegel
+      - component.update: t_roh
+      - component.update: t_i2c
+      - component.update: t_speicher
+      - component.update: t_bewegung
+      - component.update: t_touch
+      - component.update: t_akku
+      - component.update: t_laden
+      - component.update: t_ir_tx
+      - component.update: t_ir_rx
+      - component.update: t_testbefehl
+      - component.update: t_wlan
+      - component.update: t_sdkarte
+      - component.update: t_display
+      - component.update: t_licht
+      - component.update: t_tasten
+      - component.update: t_tastenstand
+      - component.update: t_gesamt
+      - lambda: 'hwt::schmutz() = true;'
+  - id: bericht
+    then:
+      - lambda: |-
+          ptest::bericht();
+          for (auto *t : {id(t_gesamt), id(t_i2c), id(t_tasten), id(t_mikro), id(t_sdkarte), id(t_display), id(t_licht),
+                          id(t_touch), id(t_bewegung), id(t_akku), id(t_laden), id(t_ir_tx), id(t_ir_rx), id(t_wlan), id(t_speicher)}) {
+            ESP_LOGW("test", "%-16s %s", t->get_name().c_str(), t->state.c_str());
+            // Mikrofon: die sechs Pads gleich darunter (2026-12-07, Nutzer)
+            if (t == id(t_mikro))
+              for (auto *p : {id(t_gnd), id(t_vdd), id(t_sd), id(t_sck), id(t_ws), id(t_lr)})
+                ESP_LOGW("test", "  %-22s %s", p->get_name().c_str(), p->state.c_str());
+          }
+
+globals:
+  - {id: erg_sd,  type: int,  restore_value: false, initial_value: "0"}
+  - {id: erg_sck, type: int,  restore_value: false, initial_value: "0"}
+  - {id: erg_ws,  type: int,  restore_value: false, initial_value: "0"}
+  - {id: erg_vdd, type: int,  restore_value: false, initial_value: "0"}
+  - {id: pegel,   type: int,  restore_value: false, initial_value: "0"}
+  - {id: proben,  type: int,  restore_value: false, initial_value: "0"}
+  - {id: ton,     type: bool, restore_value: false, initial_value: "false"}   # echter Ton (Pegel plausibel)
+  - {id: fertig,  type: bool, restore_value: false, initial_value: "false"}   # Mikrofon-Test durch
+  - {id: rohwerte, type: std::string, restore_value: false, initial_value: '""'}
+  - {id: sd_stand, type: std::string, restore_value: false, initial_value: '"Test läuft"'}
+  - {id: ir_eigen, type: bool, restore_value: false, initial_value: "false"}
+  - {id: ir_fremd, type: bool, restore_value: false, initial_value: "false"}
+  - {id: ir_sendet, type: bool, restore_value: false, initial_value: "false"}
+  - {id: ir_versuche, type: int, restore_value: false, initial_value: "0"}   # Senden von Hand (Knopf, Display, Lauter)
+  - {id: ir_testlauf, type: bool, restore_value: false, initial_value: "false"}   # Testbefehl laeuft: jeder Empfang = Echo
+  # Testbefehl (Aktion testcode): 0 Zeiten = Standard Sony lauter
+  - {id: tc_anzahl, type: int, restore_value: true, initial_value: "0"}
+  - {id: tc_freq,   type: int, restore_value: true, initial_value: "38000"}
+  - {id: tc_zeiten, type: "std::array<int32_t, 400>", restore_value: true}
+  - {id: tc_name,   type: "std::array<char, 64>", restore_value: true}
+  - {id: laden_gesehen, type: bool, restore_value: false, initial_value: "false"}
+  # Sichtpruefungen im Konfigurator: 0 offen, 1 OK, 2 Fehler
+  - {id: urteil_display, type: int, restore_value: false, initial_value: "0"}
+  - {id: urteil_licht,   type: int, restore_value: false, initial_value: "0"}
+  - {id: urteil_ir,      type: int, restore_value: false, initial_value: "0"}
+  # Bildschirm der Platine: 0 Testbild, 1 Uebersicht - bleibt ueber Neustarts (hwt::modus)
+  - {id: bild_modus,     type: int, restore_value: true,  initial_value: "0"}
+
+switch:
+  - platform: gpio
+    id: mic_power
+    name: "Mikrofon-Versorgung"
+    pin: GPIO${nr_mic_vdd}
+    restore_mode: ALWAYS_ON
+    entity_category: diagnostic
+
+i2s_audio:
+  - id: i2s_mic_bus
+    i2s_lrclk_pin: GPIO${nr_mic_ws}
+    i2s_bclk_pin: GPIO${nr_mic_sck}
+
+microphone:
+  - platform: i2s_audio
+    id: remote_mic
+    i2s_audio_id: i2s_mic_bus
+    adc_type: external
+    i2s_din_pin: GPIO${nr_mic_sd}
+    pdm: false
+    sample_rate: 16000
+    bits_per_sample: 32bit
+    channel: left
+    correct_dc_offset: true
+    # 32-Bit-Samples (Q31): auf 24 Bit, die erste Sekunde (DC-Filter schwingt ein) auslassen. Ruhiger Raum ~ einige
+    # Hundert, tote Leitung ~ 0, Vollausschlag (>= 4 Mio.) ist kein Ton, sondern Datenmuell.
+    on_data:
+      - lambda: |-
+          const int32_t *p = (const int32_t *) x.data();
+          for (size_t i = 0; i < x.size() / 4; i++) {
+            if (id(proben) < 16000) { id(proben)++; continue; }
+            int32_t v = p[i] >> 8;
+            if (v < 0) v = -v;
+            if (v > id(pegel)) id(pegel) = v;
+          }
+
+button:
+  - platform: restart
+    name: "Test wiederholen"
+    icon: "mdi:restart"
+  - platform: template
+    name: "IR senden"
+    icon: "mdi:remote"
+    on_press: [{lambda: 'id(ir_versuche) += 1;'}, {script.execute: ir_senden}]
+  - platform: template
+    name: "IR-Test senden"
+    icon: "mdi:send"
+    on_press: [{script.execute: ir_test}]
+  - platform: template
+    name: "Display OK"
+    on_press: [{globals.set: {id: urteil_display, value: "1"}}, {component.update: t_display}, {component.update: t_gesamt}]
+  - platform: template
+    name: "Display Fehler"
+    on_press: [{globals.set: {id: urteil_display, value: "2"}}, {component.update: t_display}, {component.update: t_gesamt}]
+  - platform: template
+    name: "Beleuchtung OK"
+    on_press: [{globals.set: {id: urteil_licht, value: "1"}}, {component.update: t_licht}, {component.update: t_gesamt}]
+  - platform: template
+    name: "Beleuchtung Fehler"
+    on_press: [{globals.set: {id: urteil_licht, value: "2"}}, {component.update: t_licht}, {component.update: t_gesamt}]
+  - platform: template
+    name: "IR-Sender OK"
+    on_press: [{globals.set: {id: urteil_ir, value: "1"}}, {component.update: t_ir_tx}, {component.update: t_gesamt}]
+  - platform: template
+    name: "IR-Sender Fehler"
+    on_press: [{globals.set: {id: urteil_ir, value: "2"}}, {component.update: t_ir_tx}, {component.update: t_gesamt}]
+  - platform: template
+    name: "Übersicht zeigen"
+    icon: "mdi:view-list"
+    on_press: [{lambda: 'hwt::modus_setzen(1);'}]
+  - platform: template
+    name: "Testbild zeigen"
+    icon: "mdi:television-ambient-light"
+    on_press: [{lambda: 'hwt::modus_setzen(0);'}]
+  - platform: template
+    name: "Tiefschlaf"
+    icon: "mdi:power-sleep"
+    # Wecken nur per USB-Kabel (Laden) oder Reset-Taste S26; steckt das Kabel, wartet sie aufs Abziehen
+    on_press: [{lambda: 'hwt::schlaf_wunsch();'}]
+  - platform: template
+    name: "Beleuchtung zeigen"
+    icon: "mdi:brightness-6"
+    on_press: [{script.execute: licht_zeigen}]
+
+font:
+  - file: 'fonts/Audiowide-Regular.ttf'
+    id: f_gross
+    size: 24
+    bpp: 4
+    glyphs: " -/0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzÄÖÜäöüß"
+  - file: 'fonts/Audiowide-Regular.ttf'
+    id: f_mini
+    size: 12
+    bpp: 4
+    glyphs: " !%()+,-./0123456789:<>?ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzÄÖÜäöüß·"
+  - file: 'fonts/Audiowide-Regular.ttf'
+    id: f_winz
+    size: 10
+    bpp: 4
+    glyphs: " !%()+,-./0123456789:<>?ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzÄÖÜäöüß·"
+  - file: 'fonts/Audiowide-Regular.ttf'
+    id: f_klein
+    size: 14
+    bpp: 4
+    glyphs: " ->.·/0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzÄÖÜäöüß"
+
+text_sensor:
+  - platform: template
+    name: "Letzter Start"
+    id: t_start
+    icon: "mdi:power-sleep"
+    entity_category: diagnostic
+    update_interval: never
+    lambda: 'return std::string(hwt::weckgrund());'
+  - platform: template
+    name: "Letzte Taste"
+    id: t_letzte
+    icon: "mdi:gesture-tap-button"
+    update_interval: never
+    lambda: 'return ptest::geste_text();'
+  # ---- Ergebnisse je Bauteil. Text beginnt mit "OK", "FEHLER", "prüfen:" (wartet auf dich) oder "Test läuft" ----
+  - platform: template
+    name: "Gesamt"
+    id: t_gesamt
+    icon: "mdi:clipboard-check-outline"
+    update_interval: never
+    lambda: |-
+      int ok = 0, fehler = 0, offen = 0;
+      std::string was;
+      for (auto *t : {id(t_i2c), id(t_tasten), id(t_mikro), id(t_sdkarte), id(t_display), id(t_licht), id(t_touch),
+                      id(t_bewegung), id(t_akku), id(t_laden), id(t_ir_tx), id(t_ir_rx), id(t_wlan), id(t_speicher)}) {
+        const std::string &s = t->state;
+        if (s.rfind("OK", 0) == 0) ok++;
+        else if (s.rfind("FEHLER", 0) == 0) { fehler++; if (!was.empty()) was += ", "; was += t->get_name().c_str(); }
+        else offen++;
+      }
+      char b[64];
+      if (fehler) snprintf(b, sizeof(b), "FEHLER - %d Fehler, %d OK, %d offen: ", fehler, ok, offen);
+      else if (offen) snprintf(b, sizeof(b), "prüfen: %d von %d OK, %d offen", ok, ok + offen, offen);
+      else snprintf(b, sizeof(b), "OK - alle %d Teile in Ordnung", ok);
+      return std::string(b) + (fehler ? was : "");
+  - platform: template
+    name: "I2C-Bus"
+    id: t_i2c
+    icon: "mdi:chip"
+    update_interval: never
+    lambda: 'return hwt::i2c_pruefen(id(hauptbus));'
+  - platform: template
+    name: "Tasten"
+    id: t_tasten
+    icon: "mdi:keyboard-outline"
+    update_interval: never
+    lambda: |-
+      const int n = ptest::geprueft();
+      const std::string l = ptest::leitungs_hinweis();
+      // Noch nicht gedrueckt ist kein Fehler (Nutzer 2026-11-30) - fehlen ab der Haelfte ganze Leitungen, nur als Hinweis
+      if (!l.empty() && n >= ptest::ANZAHL / 2 && n < ptest::ANZAHL) {
+        char h[48]; snprintf(h, sizeof(h), " (%d von %d)", n, ptest::ANZAHL);
+        return "prüfen: an Leitung " + l + " noch keine Taste gedrückt" + h + " - geht dort keine, Leitung/TCA8418 prüfen";
+      }
+      const std::string st = ptest::stand();
+      if (st.find('k') != std::string::npos) return std::string("FEHLER - eine Taste klemmt (rot im Raster)");
+      if (n == ptest::ANZAHL) return std::string("OK - alle 24 Tasten");
+      char b[64]; snprintf(b, sizeof(b), "prüfen: jede Taste einmal drücken (%d von %d)", n, ptest::ANZAHL);
+      return std::string(b);
+  - platform: template
+    name: "Tasten-Stand"
+    id: t_tastenstand
+    icon: "mdi:keyboard-settings-outline"
+    entity_category: diagnostic
+    update_interval: never
+    lambda: 'return ptest::stand();'
+  - platform: template
+    name: "Tasten fehlen noch"
+    id: t_fehlen
+    icon: "mdi:keyboard-off-outline"
+    entity_category: diagnostic
+    update_interval: never
+    lambda: |-
+      std::string s = ptest::fehlende();
+      if (s.size() > 250) s = s.substr(0, 247) + "...";
+      return s;
+  - platform: template
+    name: "Mikrofon"
+    id: t_mikro
+    icon: "mdi:microphone"
+    update_interval: never
+    lambda: |-
+      if (!id(fertig)) return std::string("Test läuft");
+      const bool elektrisch = id(erg_sck) == 1 && id(erg_ws) == 1 && id(erg_vdd) == 1;
+      // Ton = SD, SCK, WS, L/R, VDD und GND tragen alle - das ist das sicherste Zeichen
+      if (id(ton)) return std::string("OK - echter Ton, alle sechs Pads gut");
+      if (id(pegel) >= 4000000) return std::string("FEHLER - Daten unplausibel, SD und WS prüfen");
+      // je Pad direkt in der Zeile (2026-12-07, Nutzer: nicht nur "Details unten")
+      std::string ok, fehl;
+      const char *namen[6] = {"GND", "VDD", "SD", "SCK", "WS", "L-R"};
+      text_sensor::TextSensor *pads[6] = {id(t_gnd), id(t_vdd), id(t_sd), id(t_sck), id(t_ws), id(t_lr)};
+      for (int i = 0; i < 6; i++) {
+        std::string &z = pads[i]->state.rfind("OK", 0) == 0 ? ok : fehl;
+        if (!z.empty()) z += ", ";
+        z += namen[i];
+      }
+      std::string r = elektrisch ? "FEHLER - kein Ton" : "FEHLER - Lötfehler";
+      if (!fehl.empty()) r += " | prüfen: " + fehl;
+      if (!ok.empty()) r += " | OK: " + ok;
+      return r;
+  - platform: template
+    name: "Speicherkarte"
+    id: t_sdkarte
+    icon: "mdi:sd"
+    update_interval: never
+    lambda: 'return id(sd_stand);'
+  - platform: template
+    name: "Display"
+    id: t_display
+    icon: "mdi:monitor"
+    update_interval: never
+    lambda: |-
+      if (id(urteil_display) == 1) return std::string("OK - bestätigt");
+      if (id(urteil_display) == 2) return std::string("FEHLER - Testbild falsch (Flachkabel/Lötstellen am Display)");
+      return std::string("prüfen: 8 Farbbalken (rot, grün, blau, weiß, gelb, türkis, lila, grau), weißer Rand rundum?");
+  - platform: template
+    name: "Beleuchtung"
+    id: t_licht
+    icon: "mdi:lightbulb-on-outline"
+    update_interval: never
+    lambda: |-
+      if (id(urteil_licht) == 1) return std::string("OK - bestätigt");
+      if (id(urteil_licht) == 2) return std::string("FEHLER - Display-Licht (Q3/GPIO9) oder Tasten-LEDs (D6-D16) prüfen");
+      return std::string("prüfen: Display wurde hell-dunkel-hell und alle 11 Tasten-LEDs leuchten?");
+  - platform: template
+    name: "Touch"
+    id: t_touch
+    icon: "mdi:gesture-tap"
+    update_interval: never
+    lambda: 'return hwt::touch_text(hwt::da(id(hauptbus), 0x38));'
+  - platform: template
+    name: "Bewegungssensor"
+    id: t_bewegung
+    icon: "mdi:axis-arrow"
+    update_interval: never
+    lambda: 'return hwt::bewegung_text();'
+  - platform: template
+    name: "Akku"
+    id: t_akku
+    icon: "mdi:battery"
+    update_interval: never
+    lambda: |-
+      const float v = id(akku_v).state, p = id(akku_pct).state;
+      if (std::isnan(v))   // der MAX17048 haengt am Akku - ohne Akku antwortet er nicht
+        return std::string(millis() < 20000 ? "Test läuft" : "prüfen: kein Akku erkannt - Akku einstecken (der Messchip läuft nur mit Akku)");
+      char b[80];
+      if (v < 3.0f || v > 4.35f) snprintf(b, sizeof(b), "FEHLER - %.2f V ist kein Akku (Stecker, Schutzschaltung, MAX17048)", v);
+      else snprintf(b, sizeof(b), "OK - %.2f V, %.0f %%", v, p);
+      return std::string(b);
+  - platform: template
+    name: "Laden"
+    id: t_laden
+    icon: "mdi:battery-charging"
+    update_interval: never
+    lambda: |-
+      if (id(laden_gesehen)) return std::string("OK - Ladechip meldet Laden (GPIO1)");
+      if (!std::isnan(id(akku_pct).state) && id(akku_pct).state > 97)
+        return std::string("prüfen: Akku fast voll - Laden ist erst unter ~95 % sicher zu sehen");
+      return std::string("prüfen: Ladekabel anstecken");
+  - platform: template
+    name: "IR-Sender"
+    id: t_ir_tx
+    icon: "mdi:led-on"
+    update_interval: never
+    lambda: |-
+      if (id(ir_eigen)) return std::string("OK - eigenes Signal kam am Empfänger an");
+      if (id(urteil_ir) == 1) return std::string("OK - bestätigt");
+      if (id(urteil_ir) == 2) return std::string("FEHLER - IR-LED D2 / Q5 / GPIO5 prüfen");
+      // 2026-12-08 (Nutzer: ohne IR-LED kam nie ein Fehler): zweimal von Hand gesendet ohne Eigenecho = Fehler
+      if (id(ir_versuche) >= 2)
+        return std::string("FEHLER - kein Eigenecho nach " + std::to_string(id(ir_versuche)) +
+                           "x Senden | prüfen: IR-LED D2, Q5, GPIO5 (Hand/Papier 5 cm vor der Spitze? Hat der Fernseher reagiert? Dann OK)");
+      if (id(ir_versuche) == 1)
+        return std::string("prüfen: kein Echo - Hand oder Papier 5 cm vor die Spitze halten und nochmal „Lauter“ drücken (oder: hat der Fernseher reagiert? Dann OK)");
+      return std::string("prüfen: Taste „Lauter“ drücken - sendet den Testbefehl (Fernseher reagiert?) und prüft mit Hand/Papier 5 cm vor der Spitze das Eigenecho");
+  - platform: template
+    name: "Testbefehl"
+    id: t_testbefehl
+    icon: "mdi:remote-tv"
+    entity_category: diagnostic
+    update_interval: never
+    lambda: |-
+      if (id(tc_anzahl) <= 0 || !id(tc_name)[0]) return std::string("Sony-Fernseher · Lauter (Standard)");
+      return std::string(id(tc_name).data());
+  - platform: template
+    name: "IR-Empfänger"
+    id: t_ir_rx
+    icon: "mdi:remote"
+    update_interval: never
+    lambda: |-
+      if (id(ir_eigen)) return std::string("OK - eigenes Signal empfangen");
+      if (id(ir_fremd)) return std::string("OK - fremde Fernbedienung empfangen");
+      return std::string("prüfen: mit irgendeiner Fernbedienung auf die Remote drücken (oder „IR senden“ mit Hand davor)");
+  - platform: template
+    name: "WLAN"
+    id: t_wlan
+    icon: "mdi:wifi"
+    update_interval: never
+    lambda: |-
+      const float d = id(wlan_db).state;
+      if (std::isnan(d)) return std::string("Test läuft");
+      char b[64];
+      snprintf(b, sizeof(b), "%s - %.0f dBm", d > -80 ? "OK" : "FEHLER", d);
+      return std::string(b) + (d > -80 ? "" : " (Antenne? näher an den Router)");
+  - platform: template
+    name: "Speicher"
+    id: t_speicher
+    icon: "mdi:memory"
+    update_interval: never
+    lambda: 'return hwt::speicher_text();'
+
+  # ---- Mikrofon im Detail (je Pad) ----
+  - platform: template
+    name: "Pad 1 GND"
+    id: t_gnd
+    entity_category: diagnostic
+    update_interval: never
+    lambda: |-
+      if (!id(fertig)) return std::string("Test läuft");
+      if (id(ton) || id(erg_sd) == 1 || id(erg_sck) == 1 || id(erg_ws) == 1) return std::string("OK");
+      return std::string("FEHLER - keine Leitung klemmt");
+  - platform: template
+    name: "Pad 2 VDD"
+    id: t_vdd
+    entity_category: diagnostic
+    update_interval: never
+    lambda: |-
+      if (!id(fertig)) return std::string("Test läuft");
+      return id(erg_vdd) == 1 ? std::string("OK") : std::string("FEHLER - Abschalten wirkt nicht");
+  - platform: template
+    name: "Pad 3 SD (Daten)"
+    id: t_sd
+    entity_category: diagnostic
+    update_interval: never
+    lambda: |-
+      if (!id(fertig)) return std::string("Test läuft");
+      if (id(ton)) return std::string("OK");
+      if (id(erg_sd) == 1) return std::string("angelötet, aber kein Ton - SCK/WS/L-R prüfen");
+      return std::string("FEHLER - nicht angelötet");
+  - platform: template
+    name: "Pad 4 SCK (Bit-Takt)"
+    id: t_sck
+    entity_category: diagnostic
+    update_interval: never
+    lambda: |-
+      if (!id(fertig)) return std::string("Test läuft");
+      // echter Ton geht nur mit Bit-Takt - die elektrische Vorpruefung schlaegt bei manchen Mikrofonen fehl
+      // (SCK haelt auch stromlos HIGH, 2026-11-30), der Ton ist das sichere Zeichen
+      if (id(ton)) return std::string("OK");
+      return id(erg_sck) == 1 ? std::string("OK") : std::string("FEHLER - nicht angelötet");
+  - platform: template
+    name: "Pad 5 WS (Wortwahl)"
+    id: t_ws
+    entity_category: diagnostic
+    update_interval: never
+    lambda: |-
+      if (!id(fertig)) return std::string("Test läuft");
+      if (id(ton)) return std::string("OK");   // wie SCK: Ton geht nur mit Wortwahl-Takt
+      return id(erg_ws) == 1 ? std::string("OK") : std::string("FEHLER - nicht angelötet");
+  - platform: template
+    name: "Pad 6 L-R"
+    id: t_lr
+    entity_category: diagnostic
+    update_interval: never
+    lambda: |-
+      if (!id(fertig)) return std::string("Test läuft");
+      if (id(ton)) return std::string("OK");
+      if (id(erg_sd) != 1 || id(erg_sck) != 1 || id(erg_ws) != 1) return std::string("nicht prüfbar - erst Leitungen löten");
+      return std::string("kein Ton - L/R-Brücke auf Masse und SD nachlöten");
+  - platform: template
+    name: "Mikrofon Pegel"
+    id: t_pegel
+    entity_category: diagnostic
+    update_interval: never
+    lambda: |-
+      char b[24]; snprintf(b, sizeof(b), "%d", id(pegel)); return std::string(b);
+  - platform: template
+    name: "Mikrofon Rohwerte"
+    id: t_roh
+    entity_category: diagnostic
+    update_interval: never
+    lambda: 'return id(rohwerte);'

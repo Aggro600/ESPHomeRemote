@@ -1,5 +1,19 @@
 # What's new · Was ist neu
 
+## 2026.12.10.2 (2026-12-10)
+
+### Hardware test for everyone
+- The remote and dock hardware tests are now part of the release: configurator › Workshop › Hardware test › **Create remote test** / **Create dock test**, then flash via USB and adopt. The test checks every part on its own and tells you live what to do.
+- README: new hardware test section.
+
+<details><summary>Deutsch</summary>
+
+### Hardware-Test für alle
+- Remote- und Dock-Hardware-Test sind jetzt Teil des Releases: Konfigurator › Werkstatt › Hardware-Test › **Remote-Test anlegen** / **Dock-Test anlegen**, dann per USB flashen und einbinden. Der Test prüft jedes Bauteil einzeln und sagt live, was zu tun ist.
+- README: Abschnitt Hardware-Test.
+
+</details>
+
 ## 2026.12.10.1 (2026-12-10)
 
 - **Faster after waking up:** keys go to the dock right when you pick up the remote, now also volume and other Home Assistant keys (wake table) – with no gap during start-up: the fast path keeps sending until the normal radio is up, then directly via the dock

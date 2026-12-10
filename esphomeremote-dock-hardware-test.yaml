@@ -1,0 +1,379 @@
+# ESPHomeRemote - Dock-Hardware-Test (wird als Paket geladen, automatisch erzeugt aus
+# dock-hardware-test.yaml). Einbinden: Konfigurator > Werkstatt > Hardware-Test > "Dock-Test anlegen".
+# ============================================================================
+# DOCK-HARDWARE-TEST  -  prueft eine Dock-Platine (Rev6, ESP32-C3 Super Mini) Bauteil fuer Bauteil (2026-12-07)
+#
+# Ergebnisse im Konfigurator: Werkstatt > Hardware-Test (unter dem Remote-Test) und im Log (Zusammenfassung alle 15 s).
+# Danach die eigentliche Dock-Firmware (dock-<name>.yaml) wieder aufspielen.
+#
+# Von selbst geprueft:
+#   433 MHz (CC1101): Versorgung, CSN, SCK, MISO, MOSI, GDO0, GDO2 - jede Leitung einzeln (dock-hardware-test.h)
+#   Speicher (Flash, freier RAM), WLAN-Empfang
+# Mit dir zusammen (der Konfigurator sagt, was zu tun ist):
+#   Status-LEDs (gruen D5 + blau am Super Mini blinken), IR-Sender (blinkt 6 s beim Start - Handykamera, am besten die vordere;
+#   Taste SW1 oder Knopf "IR-Test senden" = Testbefehl, im Konfigurator waehlbar, Standard Sony lauter), Taste SW1 und
+#   BOOT-Taste (je einmal druecken), Ladekontakte (Remote einlegen: laedt sie?)
+# ============================================================================
+
+esphome:
+  name: dock-hardware-test
+  friendly_name: Dock Hardware-Test
+  includes:
+    - dock-hardware-test.h
+  on_boot:
+    - priority: -100
+      then:
+        - delay: 3s
+        - lambda: |-
+            dtest::cc_pruefen();
+            ESP_LOGW("test", "=== Dock-Hardware-Test gestartet - Anleitung im Konfigurator (Werkstatt) ===");
+            ESP_LOGW("test", "CC1101: %s", dtest::cc().text.c_str());
+        - globals.set: {id: fertig, value: "true"}
+        - script.execute: leds_blinken
+        - script.execute: ir_senden   # gleich beim Start: Handykamera auf die IR-LEDs (auch ohne Home Assistant)
+        - script.execute: alles_auffrischen
+        - script.execute: bericht
+
+esp32:
+  board: esp32-c3-devkitm-1
+  variant: esp32c3
+  flash_size: 4MB
+  framework:
+    type: esp-idf
+
+logger:
+  level: DEBUG
+
+api:
+  encryption: {}   # Schluessel vergibt Home Assistant beim Einbinden
+  # Testbefehl (2026-12-07, Nutzer: im Konfigurator einstellbar): HA kodiert den gewaehlten Befehl (IR-Geraete
+  # der Dockingstation) und schickt die Rohzeiten hierher - bleibt gespeichert, SW1 sendet ihn auch ohne HA
+  actions:
+    - action: testcode
+      variables: {zeiten: "int[]", frequenz: int, name: string}
+      then:
+        - lambda: |-
+            auto &z = id(tc_zeiten);
+            const size_t n = std::min(zeiten.size(), z.size());
+            for (size_t i = 0; i < n; i++) z[i] = zeiten[i];
+            id(tc_anzahl) = (int) n;
+            id(tc_freq) = frequenz > 0 ? frequenz : 38000;
+            auto &nm = id(tc_name);
+            nm.fill(0);
+            strncpy(nm.data(), name.c_str(), nm.size() - 1);
+            if (zeiten.size() > z.size()) ESP_LOGW("test", "Testbefehl zu lang (%u Zeiten), gekuerzt", (unsigned) zeiten.size());
+        - component.update: t_testbefehl
+        - script.execute: ir_test
+    - action: testcode_standard
+      then:
+        - lambda: 'id(tc_anzahl) = 0; id(tc_name).fill(0);'
+        - component.update: t_testbefehl
+        - script.execute: ir_test
+
+ota:
+  - platform: esphome
+    # gleiches Passwort wie die Dock-Firmware, sonst lehnt sie das Update ab
+    password: "${ota_pw}"
+
+wifi:
+  ssid: "${wifi_ssid}"
+  password: "${wifi_password}"
+  ap:
+    ssid: Dock-Test Hotspot
+    password: "${ap_password}"
+
+captive_portal:
+
+# Testbefehl bald dauerhaft speichern (Standard: erst nach 1 min)
+preferences:
+  flash_write_interval: 5s
+
+interval:
+  - interval: 15s
+    then:
+      - script.execute: alles_auffrischen
+      - script.execute: bericht
+
+globals:
+  - {id: fertig,      type: bool, restore_value: false, initial_value: "false"}
+  - {id: sw1_gesehen, type: bool, restore_value: false, initial_value: "false"}
+  - {id: boot_gesehen, type: bool, restore_value: false, initial_value: "false"}
+  # Sichtpruefungen im Konfigurator: 0 offen, 1 OK, 2 Fehler
+  - {id: urteil_leds,  type: int, restore_value: false, initial_value: "0"}
+  - {id: urteil_ir,    type: int, restore_value: false, initial_value: "0"}
+  - {id: urteil_laden, type: int, restore_value: false, initial_value: "0"}
+  # Testbefehl (Aktion testcode): 0 Zeiten = Standard Sony lauter
+  - {id: tc_anzahl, type: int, restore_value: true, initial_value: "0"}
+  - {id: tc_freq,   type: int, restore_value: true, initial_value: "38000"}
+  - {id: tc_zeiten, type: "std::array<int32_t, 400>", restore_value: true}
+  - {id: tc_name,   type: "std::array<char, 64>", restore_value: true}
+
+# ---------------------------------------------------------------- LEDs
+output:
+  - platform: gpio
+    id: led_gruen
+    pin: GPIO1
+  - platform: gpio
+    id: led_blau
+    pin: {number: GPIO8, inverted: true, ignore_strapping_warning: true}
+
+# ---------------------------------------------------------------- Ladekontakte (GPIO2, P-MOSFET, Pull-up = an)
+switch:
+  - platform: gpio
+    id: ladekontakte
+    name: "Ladekontakte"
+    pin: {number: GPIO2, ignore_strapping_warning: true}
+    restore_mode: ALWAYS_ON
+    entity_category: diagnostic
+
+# ---------------------------------------------------------------- Tasten
+binary_sensor:
+  - platform: gpio
+    id: sw1
+    name: "Taste SW1 gedrückt"
+    pin: {number: GPIO3, inverted: true, mode: {input: true}}   # externer 10k Pull-up auf Rev6
+    entity_category: diagnostic
+    on_press:
+      - globals.set: {id: sw1_gesehen, value: "true"}
+      - script.execute: ir_test       # SW1 = Testbefehl (Standard Sony lauter), auch ohne Home Assistant
+      - component.update: t_sw1
+      - component.update: t_gesamt
+  - platform: gpio
+    id: boot
+    name: "BOOT-Taste gedrückt"
+    pin: {number: GPIO9, inverted: true, mode: {input: true, pullup: true}, ignore_strapping_warning: true}
+    entity_category: diagnostic
+    on_press:
+      - globals.set: {id: boot_gesehen, value: "true"}
+      - component.update: t_boot
+      - component.update: t_gesamt
+
+# ---------------------------------------------------------------- IR (GPIO0 -> MOSFET Q1 -> 4 IR-LEDs, nur gepulst)
+remote_transmitter:
+  - id: ir_tx
+    pin: GPIO0
+    carrier_duty_percent: 33%
+    eot_level: false
+
+script:
+  - id: leds_blinken
+    mode: restart
+    then:
+      - repeat:
+          count: 8
+          then:
+            - output.turn_on: led_gruen
+            - output.turn_off: led_blau
+            - delay: 400ms
+            - output.turn_off: led_gruen
+            - output.turn_on: led_blau
+            - delay: 400ms
+      - output.turn_off: led_blau
+      - output.turn_on: led_gruen   # bleibt an: Dock laeuft
+  # Echter Befehl (2026-12-07, Nutzer): Sony-Fernseher "Lauter" (SIRC 12 Bit, Geraet 1 TV, Befehl 18 = 0x490),
+  # 3 Rahmen wie die Original-Fernbedienung - der Fernseher wird eine Stufe lauter
+  - id: ir_test
+    mode: single
+    then:
+      - output.turn_off: led_gruen
+      - if:
+          condition:
+            lambda: 'return id(tc_anzahl) > 0;'
+          then:
+            - remote_transmitter.transmit_raw:
+                transmitter_id: ir_tx
+                carrier_frequency: !lambda 'return (uint32_t) id(tc_freq);'
+                code: !lambda |-
+                  const auto &z = id(tc_zeiten);
+                  return std::vector<int32_t>(z.begin(), z.begin() + std::min<int>(id(tc_anzahl), z.size()));
+          else:
+            - remote_transmitter.transmit_sony:
+                transmitter_id: ir_tx
+                data: 0x490
+                nbits: 12
+                repeat: {times: 3, wait_time: 25ms}
+      - delay: 200ms
+      - output.turn_on: led_gruen
+  - id: ir_senden
+    mode: restart
+    then:
+      # 6 s lang blinken: je 100 ms Traeger (38 kHz, 33 %) an, 150 ms aus - auf der Handykamera deutlich lila.
+      # (2026-12-07: vorher kurze NEC-Pakete, im Mittel ~5 % an - auf der Kamera kaum zu sehen)
+      - repeat:
+          count: 24
+          then:
+            - remote_transmitter.transmit_raw:
+                transmitter_id: ir_tx
+                carrier_frequency: 38kHz
+                code: [25000, -300, 25000, -300, 25000, -300, 25000]
+            - delay: 150ms
+  - id: alles_auffrischen
+    then:
+      - component.update: t_cc
+      - component.update: t_leds
+      - component.update: t_ir
+      - component.update: t_sw1
+      - component.update: t_boot
+      - component.update: t_laden
+      - component.update: t_speicher
+      - component.update: t_wlan
+      - component.update: t_testbefehl
+      - component.update: t_gesamt
+  - id: bericht
+    then:
+      - lambda: |-
+          for (auto *t : {id(t_gesamt), id(t_cc), id(t_leds), id(t_ir), id(t_sw1), id(t_boot), id(t_laden),
+                          id(t_speicher), id(t_wlan)})
+            ESP_LOGW("test", "%-18s %s", t->get_name().c_str(), t->state.c_str());
+
+button:
+  - platform: restart
+    name: "Test wiederholen"
+    icon: "mdi:restart"
+  - platform: template
+    name: "LEDs blinken"
+    icon: "mdi:led-on"
+    on_press: [{script.execute: leds_blinken}]
+  - platform: template
+    name: "Status-LEDs OK"
+    on_press: [{globals.set: {id: urteil_leds, value: "1"}}, {component.update: t_leds}, {component.update: t_gesamt}]
+  - platform: template
+    name: "Status-LEDs Fehler"
+    on_press: [{globals.set: {id: urteil_leds, value: "2"}}, {component.update: t_leds}, {component.update: t_gesamt}]
+  - platform: template
+    name: "IR senden"
+    icon: "mdi:remote"
+    on_press: [{script.execute: ir_senden}]
+  - platform: template
+    name: "IR-Test senden"
+    icon: "mdi:send"
+    on_press: [{script.execute: ir_test}]
+  - platform: template
+    name: "IR-Sender OK"
+    on_press: [{globals.set: {id: urteil_ir, value: "1"}}, {component.update: t_ir}, {component.update: t_gesamt}]
+  - platform: template
+    name: "IR-Sender Fehler"
+    on_press: [{globals.set: {id: urteil_ir, value: "2"}}, {component.update: t_ir}, {component.update: t_gesamt}]
+  - platform: template
+    name: "Ladekontakte aus und an"
+    icon: "mdi:power-plug-outline"
+    on_press:
+      - switch.turn_off: ladekontakte
+      - delay: 3s
+      - switch.turn_on: ladekontakte
+  - platform: template
+    name: "Ladekontakte OK"
+    on_press: [{globals.set: {id: urteil_laden, value: "1"}}, {component.update: t_laden}, {component.update: t_gesamt}]
+  - platform: template
+    name: "Ladekontakte Fehler"
+    on_press: [{globals.set: {id: urteil_laden, value: "2"}}, {component.update: t_laden}, {component.update: t_gesamt}]
+
+sensor:
+  - platform: wifi_signal
+    id: wlan_dbm
+    name: "WLAN-Signal"
+    update_interval: 15s
+    entity_category: diagnostic
+
+# ---- Ergebnisse je Bauteil. Text beginnt mit "OK", "FEHLER", "prüfen:" (wartet auf dich) oder "Test läuft" ----
+text_sensor:
+  - platform: template
+    name: "Gesamt"
+    id: t_gesamt
+    icon: "mdi:clipboard-check-outline"
+    update_interval: never
+    lambda: |-
+      int ok = 0, fehler = 0, offen = 0;
+      std::string was;
+      for (auto *t : {id(t_cc), id(t_leds), id(t_ir), id(t_sw1), id(t_boot), id(t_laden), id(t_speicher), id(t_wlan)}) {
+        const std::string &s = t->state;
+        if (s.rfind("OK", 0) == 0) ok++;
+        else if (s.rfind("FEHLER", 0) == 0) { fehler++; if (!was.empty()) was += ", "; was += t->get_name().c_str(); }
+        else offen++;
+      }
+      char b[64];
+      if (fehler) snprintf(b, sizeof(b), "FEHLER - %d Fehler, %d OK, %d offen: ", fehler, ok, offen);
+      else if (offen) snprintf(b, sizeof(b), "prüfen: %d von %d OK, %d offen", ok, ok + offen, offen);
+      else snprintf(b, sizeof(b), "OK - alle %d Teile in Ordnung", ok);
+      return std::string(b) + (fehler ? was : "");
+  - platform: template
+    name: "433 MHz (CC1101)"
+    id: t_cc
+    icon: "mdi:radio-tower"
+    update_interval: never
+    lambda: |-
+      if (!id(fertig)) return std::string("Test läuft");
+      return dtest::cc().text;
+  - platform: template
+    name: "Status-LEDs"
+    id: t_leds
+    icon: "mdi:led-on"
+    update_interval: never
+    lambda: |-
+      if (id(urteil_leds) == 1) return std::string("OK - bestätigt");
+      if (id(urteil_leds) == 2) return std::string("FEHLER - LED falsch (grün D5 an GPIO1, blau am Super Mini an GPIO8)");
+      return std::string("prüfen: blinken grün (D5) und blau (Super Mini) abwechselnd? Sonst „LEDs blinken“");
+  - platform: template
+    name: "Testbefehl"
+    id: t_testbefehl
+    icon: "mdi:remote-tv"
+    entity_category: diagnostic
+    update_interval: never
+    lambda: |-
+      if (id(tc_anzahl) <= 0 || !id(tc_name)[0]) return std::string("Sony-Fernseher · Lauter (Standard)");
+      return std::string(id(tc_name).data());
+  - platform: template
+    name: "IR-Sender"
+    id: t_ir
+    icon: "mdi:remote"
+    update_interval: never
+    lambda: |-
+      if (id(urteil_ir) == 1) return std::string("OK - bestätigt");
+      if (id(urteil_ir) == 2) return std::string("FEHLER - IR-LEDs dunkel (MOSFET Q1, Widerstände, LEDs falsch herum?)");
+      return std::string("prüfen: Handykamera (am besten die vordere) auf die 4 IR-LEDs, „IR senden“ - blinken alle lila? Oder Taste SW1 / „IR-Test senden“: reagiert das Gerät auf den Testbefehl?");
+  - platform: template
+    name: "Taste SW1"
+    id: t_sw1
+    icon: "mdi:gesture-tap-button"
+    update_interval: never
+    lambda: |-
+      if (id(sw1_gesehen) && !id(sw1).state) return std::string("OK - gedrückt und losgelassen");
+      if (id(sw1).state) return std::string(id(sw1_gesehen) ? "prüfen: noch gedrückt - loslassen"
+                                                             : "FEHLER - klemmt oder Kurzschluss nach Masse (GPIO3)");
+      return std::string("prüfen: Taste SW1 einmal drücken");
+  - platform: template
+    name: "BOOT-Taste"
+    id: t_boot
+    icon: "mdi:gesture-tap-button"
+    update_interval: never
+    lambda: |-
+      if (id(boot_gesehen) && !id(boot).state) return std::string("OK - gedrückt und losgelassen");
+      if (id(boot).state) return std::string(id(boot_gesehen) ? "prüfen: noch gedrückt - loslassen"
+                                                               : "FEHLER - klemmt (GPIO9)");
+      return std::string("prüfen: BOOT-Taste am Super Mini einmal drücken");
+  - platform: template
+    name: "Ladekontakte"
+    id: t_laden
+    icon: "mdi:battery-charging"
+    update_interval: never
+    lambda: |-
+      if (id(urteil_laden) == 1) return std::string("OK - bestätigt");
+      if (id(urteil_laden) == 2) return std::string("FEHLER - kein Strom an den Kontakten (P-MOSFET, 10k Pull-up an GPIO2)");
+      return std::string("prüfen: Remote einlegen - lädt sie? „Ladekontakte aus und an“ unterbricht 3 s");
+  - platform: template
+    name: "Speicher"
+    id: t_speicher
+    icon: "mdi:memory"
+    update_interval: never
+    lambda: 'return dtest::speicher_text();'
+  - platform: template
+    name: "WLAN"
+    id: t_wlan
+    icon: "mdi:wifi"
+    update_interval: never
+    lambda: |-
+      if (!wifi::global_wifi_component->is_connected() || std::isnan(id(wlan_dbm).state)) return std::string("Test läuft");
+      const int d = (int) id(wlan_dbm).state;
+      char b[64];
+      snprintf(b, sizeof(b), "%s - %d dBm%s", d >= -80 ? "OK" : "FEHLER", d, d >= -80 ? "" : " (Antenne prüfen)");
+      return std::string(b);

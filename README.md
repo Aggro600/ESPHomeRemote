@@ -388,6 +388,13 @@ In the configurator: **Workshop → New dock** creates the device file and flash
 automatically. The dock uses the same secrets as the remote.
 Want an IR LED on a cable (e.g. into a cabinet) or more IR power? See [Dock: external and extra IR LEDs](docs/dock-ir-led.md).
 
+### Hardware test (optional)
+Built a board yourself or want to check one after soldering? In the configurator: **Workshop → Hardware test →
+Create remote test / Create dock test**, then **Flash via USB** and **Adopt in Home Assistant**. The test checks every
+part on its own (remote: I2C chips, memory, battery and charging, microphone pads, SD card, display, backlight, touch,
+motion sensor, all 24 keys, IR send/receive, Wi-Fi; dock: 433 MHz chip line by line, status LEDs, IR LED, keys,
+charging contacts, memory, Wi-Fi) and tells you live what to do. Afterwards flash the normal firmware again.
+
 ### Streamer app (optional)
 
 For the TV menu, camera on the TV, soundbar via HDMI-CEC, title, cover art and the keyboard popup from an Android TV
