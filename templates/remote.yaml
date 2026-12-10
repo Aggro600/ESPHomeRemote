@@ -48,7 +48,7 @@ esphome:
   friendly_name: Remote WZ Remotename
   project:   # Version: setzt tools/release.py, der Konfigurator vergleicht sie mit der Integration (Update-Hinweis)
     name: aggro600.esphomeremote
-    version: "2026.12.10.3"
+    version: "2026.12.11.1"
   # Bringt esp_pm.h fuer die Prozessor-Drosselung mit.
   includes:
     - <esp_flash.h>
@@ -301,7 +301,8 @@ esphome:
     #   bis 251: ueber den noch offenen Funk des Schnellwegs (nur nach Bewegung, s. schnellweg::funk_offen)
     #   248 bis Ende voll_laden: ueber dock_direkt aus der Weck-Tabelle
     #   danach: weck_frueh mit der Belegung (wie bisher)
-    # Zeitplan-Marken: B/C/T<Taste> gesendet (Abschnitt), N = nicht frueh sendbar, X = Einstellung laesst es nicht zu.
+    # Zeitplan-Marken: B/C/T<Taste> gesendet (Abschnitt), N = nicht frueh sendbar, X = Einstellung laesst es nicht zu,
+    # H = Taste mit anderer Halten-Aktion war nicht sicher kurz (normal nach dem Start).
     - priority: 599
       then:
         - lambda: |-
@@ -314,6 +315,24 @@ esphome:
                 fruehtasten::versucht = wk;
                 snprintf(mk, sizeof(mk), "X%u", wk); bootzeit::mark(mk);
                 return;
+              }
+              fruehtasten::gesehen = wk;
+              // Taste mit anderer Halten-Aktion (2026-12-10, z. B. Zurueck / gehalten App beenden): erst senden, wenn sie
+              // sicher kurz war - losgelassen, bevor seit schnellweg::frei_ms (sicher noch nicht gedrueckt) LANG_MS vergingen
+              bool kurz_sicher = false;
+              static uint8_t nk_taste = 0;
+              static bool nk_tabelle = false;
+              if (nk_taste != wk) { nk_taste = wk; nk_tabelle = schnellweg::nur_kurz(wk); }
+              const bool voll = fruehtasten::dock_da && !fruehtasten::umbau;
+              if (nk_tabelle || (voll && id(tk_cfg).lang_anders(wk, id(tk_cfg).tasten_akt(id(activity), id(akt_an))))) {
+                const int32_t seit = (int32_t) millis() - schnellweg::frei_ms;
+                if (!id(keypad).weck_losgelassen() && seit < schnellweg::LANG_MS) return;   // noch gedrueckt: gleich nochmal
+                if (seit >= schnellweg::LANG_MS) {   // gehalten (oder zu spaet gesehen): normal nach dem Start
+                  fruehtasten::versucht = wk;
+                  snprintf(mk, sizeof(mk), "H%u", wk); bootzeit::mark(mk);
+                  return;
+                }
+                kurz_sicher = true;
               }
               auto erledigt = [&](char weg) {
                 fruehtasten::versucht = wk;
@@ -338,9 +357,10 @@ esphome:
               fruehtasten::versucht = wk;   // jede Weck-Taste nur einmal versuchen
               id(tk_cfg).bt_weg_modus = []() { return (int) id(bt_weg); };   // sonst erst in tasten::einrichten (-100)
               id(tk_cfg).ha_dock_modus = []() { return (int) id(ha_dock); };   // HA-Tasten beim Start ueber das Dock
-              if (id(tk_cfg).weck_frueh(wk, id(tk_cfg).tasten_akt(id(activity), id(akt_an)), true)) erledigt('T');
+              if (id(tk_cfg).weck_frueh(wk, id(tk_cfg).tasten_akt(id(activity), id(akt_an)), true, kurz_sicher)) erledigt('T');
               else { snprintf(mk, sizeof(mk), "N%u", wk); bootzeit::mark(mk); }
             };
+            fruehtasten::noch_ = []() { id(keypad).weck_noch_jetzt(); };
             fruehtasten::starten();
     # Funk des Schnellwegs schliessen, bevor WLAN (250) und dock_direkt (249) ihn selbst einrichten
     - priority: 251

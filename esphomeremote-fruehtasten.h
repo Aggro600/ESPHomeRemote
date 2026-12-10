@@ -16,6 +16,7 @@
 // - Jede Weck-Taste wird nur einmal versucht (versucht), auch wenn INT bis zum Ende des Starts LOW bleibt.
 #include <driver/gpio.h>
 #include <esp_sleep.h>
+#include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 #include <freertos/task.h>
@@ -44,9 +45,11 @@ inline uint8_t versucht = 0;          // diese Weck-Taste wurde schon geprueft (
 inline bool dock_da = false;
 inline bool umbau = false;
 inline uint8_t versucht_b = 0, versucht_c = 0;   // je Abschnitt nur einmal versuchen
+inline volatile uint8_t gesehen = 0;   // erste Weck-Taste schon gelesen (pruefen_ setzt es)
 // Fuer TastenKonfig::direkt_sperren (voll_laden fasst dock_direkt an, waehrend der Task senden kann)
 inline void sperren(bool an);
 inline std::function<void()> pruefen_;
+inline std::function<void()> noch_;   // Haltezeit: Weck-Taste noch gedrueckt (tca8418 weck_noch_jetzt)
 
 // Die Pruefung selbst (on_boot-Stellen und Task): unter der Sperre
 inline void pruefen() {
@@ -62,7 +65,11 @@ inline void task_(void *) {
     if (!stopp && pruefen_) pruefen_();
   }
   while (!stopp) {
-    if (gpio_get_level(GPIO_NUM_8) == 0) {   // TCA8418-INT: Ereignis im FIFO
+    if (gpio_get_level(GPIO_NUM_8) != 0) {
+      // INT oben und noch keine Weck-Taste: bis hier sicher nicht gedrueckt (Nur-kurz-Tasten, schnellweg::frei_ms)
+      if (!gesehen) schnellweg::frei_ms = (int32_t) (esp_timer_get_time() / 1000);
+      else if (noch_) noch_();
+    } else {   // TCA8418-INT: Ereignis im FIFO
       Sperre s;
       if (!stopp && pruefen_) pruefen_();   // stopp erst unter der Sperre ansehen (stoppen() setzt es darunter)
     }

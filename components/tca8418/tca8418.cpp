@@ -106,7 +106,25 @@ void TCA8418Component::loop() {
           if (e & 0x80) { extra_gedrueckt = true; extra++; } else extra_gedrueckt = false;
           continue;
         }
-        if (!(e & 0x80)) weck_durch = true;
+        if (!(e & 0x80)) {
+          weck_durch = true;
+          // Lange gehalten (sicher >= 400 ms, key_long_ms): Loslassen erst nach 600 ms abspielen, damit die Belegung
+          // "gehalten" erkennt - sonst galt jeder Druck beim Start als kurz
+          if (this->weck_druck_ms_ && this->weck_noch_ms_ >= this->weck_druck_ms_ + 400) {
+            ESP_LOGI(TAG, "Weck-Taste %u beim Start gehalten (mind. %u ms) - als langer Druck", code,
+                     (unsigned) (this->weck_noch_ms_ - this->weck_druck_ms_));
+            this->weck_druck_ = true;
+            this->set_timeout("weck_los", 600, [this, e]() {
+              this->weck_druck_ = true;
+              this->fifo_wake_ = true;   // ohne Entprellung
+              this->handle_event_(e);
+              this->fifo_wake_ = false;
+              this->weck_druck_ = false;
+            });
+            this->weck_druck_ = false;
+            continue;
+          }
+        }
         this->weck_druck_ = true;
         this->handle_event_(e);
         this->weck_druck_ = false;
@@ -134,9 +152,19 @@ void TCA8418Component::loop() {
   this->process_events_();
 }
 
+void TCA8418Component::weck_zeit_(uint8_t e, uint32_t t) {
+  if (this->weck_taste_ == 0 || (e & 0x7F) != this->weck_taste_) return;
+  if (e & 0x80) {
+    if (!this->weck_druck_ms_) this->weck_druck_ms_ = t ? t : 1;
+  } else if (this->weck_druck_ms_) {
+    this->weck_los_ = true;
+  }
+}
+
 uint8_t TCA8418Component::nachlesen() {
   if (this->weck_erledigt_) return 0;
   uint8_t n = 0;
+  const uint32_t t = millis();
   if (this->read_reg_(REG_KEY_LCK_EC, n)) {
     n &= 0x0F;
     for (uint8_t i = 0; i < n && i < 10; i++) {
@@ -144,7 +172,9 @@ uint8_t TCA8418Component::nachlesen() {
       if (!this->read_reg_(REG_KEY_EVENT_A, e)) break;
       if ((e & 0x7F) != 0) this->weck_ereignisse_.push_back(e);
       if ((e & 0x80) && this->weck_taste_ == 0) this->weck_taste_ = e & 0x7F;
+      this->weck_zeit_(e, t);
     }
+    this->weck_noch_(t);
   }
   return this->weck_taste_;
 }
@@ -159,7 +189,10 @@ bool TCA8418Component::configure_() {
       const uint8_t e = g_frueh_tasten.e[i];
       if ((e & 0x7F) != 0) this->weck_ereignisse_.push_back(e);
       if ((e & 0x80) && this->weck_taste_ == 0) this->weck_taste_ = e & 0x7F;
+      this->weck_zeit_(e, g_frueh_tasten.druck_ms);
     }
+    if (this->weck_druck_ms_) this->weck_druck_ms_ = std::max<uint32_t>(1, g_frueh_tasten.druck_ms);
+    if (g_frueh_tasten.noch_ms) this->weck_noch_(g_frueh_tasten.noch_ms);
     if (g_frueh_tasten.gesendet && this->weck_taste_ != 0) this->weck_erledigt_ = true;
     ESP_LOGI(TAG, "Schnellweg: %u Tastenereignis(se) uebernommen, Weck-Taste %u %s", (unsigned) g_frueh_tasten.n,
              this->weck_taste_, g_frueh_tasten.gesendet ? "schon gesendet" : "normal");
@@ -173,7 +206,9 @@ bool TCA8418Component::configure_() {
       if (!this->read_reg_(REG_KEY_EVENT_A, e)) break;
       if ((e & 0x7F) != 0) this->weck_ereignisse_.push_back(e);
       if ((e & 0x80) && this->weck_taste_ == 0) this->weck_taste_ = e & 0x7F;   // erstes Druecken = Weck-Taste
+      this->weck_zeit_(e, millis());
     }
+    this->weck_noch_(millis());
     if (!this->weck_ereignisse_.empty())
       ESP_LOGI(TAG, "Aufgewacht: %u Tastenereignis(se) gesichert", (unsigned) this->weck_ereignisse_.size());
   }

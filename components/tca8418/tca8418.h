@@ -39,6 +39,9 @@ struct FruehEreignisse {
   uint8_t n;
   uint8_t e[10];
   uint8_t gesendet;
+  // Haltezeit der Weck-Taste (2026-12-10): ms seit Start - gedrueckt spaetestens (druck), sicher noch gedrueckt (noch)
+  uint16_t druck_ms;
+  uint16_t noch_ms;
 };
 static const uint32_t FRUEH_MAGIC = 0x46525548u;   // "FRUH"
 extern FruehEreignisse g_frueh_tasten;
@@ -59,6 +62,18 @@ class TCA8418Component : public Component, public i2c::I2CDevice {
   // Ereignisse (loop() wertet sie wie gewohnt aus) und liefert die erste gedrueckte Taste - auch nach dem Aufwachen
   // durch Bewegung, wenn erst danach gedrueckt wurde. 0 = keine (oder schon frueh gesendet).
   uint8_t nachlesen();
+  // INT oben, keine neuen Ereignisse: eine gedrueckte Weck-Taste ist sicher noch gedrueckt (Haltezeit, s. weck_noch_)
+  void weck_noch_jetzt() { this->weck_noch_(millis()); }
+  // 2026-12-10: die Weck-Taste ist in den gesicherten Ereignissen schon wieder losgelassen (kurzer Druck moeglich)
+  bool weck_losgelassen() const {
+    bool gedrueckt = false;
+    for (uint8_t e : this->weck_ereignisse_) {
+      if ((e & 0x7F) != this->weck_taste_) continue;
+      if (e & 0x80) gedrueckt = true;
+      else if (gedrueckt) return true;
+    }
+    return false;
+  }
   void set_rows(uint8_t rows) { this->rows_ = rows; }
   void set_columns(uint8_t columns) { this->columns_ = columns; }
   void set_extra_gpi_pins(const std::vector<uint8_t> &pins) { this->extra_gpi_pins_ = pins; }
@@ -100,6 +115,13 @@ class TCA8418Component : public Component, public i2c::I2CDevice {
   std::vector<uint8_t> weck_ereignisse_;   // FIFO-Inhalt vom Aufwachen, vor dem Einstellen gesichert (FORK 2026-10-20)
   bool weck_druck_{false};
   bool fifo_wake_{false};   // FIFO vom Aufwachen wird gerade ausgewertet (FORK 2026-10-20)
+  // Haltezeit der Weck-Taste beim Start (2026-12-10, Nutzer: "Zurueck gehalten loeste nur Zurueck aus"): die gesicherten
+  // Ereignisse kamen ohne Abstand - Druecken + Loslassen galt immer als kurz. druck = spaetestens gedrueckt, noch = zuletzt
+  // sicher noch gedrueckt (ms seit Start); noch - druck >= LANG_MIN: das Loslassen beim Abspielen verzoegern.
+  uint32_t weck_druck_ms_{0}, weck_noch_ms_{0};
+  bool weck_los_{false};
+  void weck_zeit_(uint8_t e, uint32_t t);
+  void weck_noch_(uint32_t t) { if (this->weck_taste_ != 0 && !this->weck_los_ && this->weck_druck_ms_) this->weck_noch_ms_ = t; }
   uint32_t debounce_ms_{12};
   uint32_t long_press_ms_{500};
 

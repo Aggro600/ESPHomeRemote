@@ -67,6 +67,16 @@ static RTC_DATA_ATTR uint8_t messen = 0;   // Entwickler-Werkzeuge an (remote-de
 // durch Bewegung ohne Taste bleibt der Funk des Schnellwegs an, bis on_boot 251 (vor WLAN 250 / dock_direkt 249) ihn
 // schliesst. Dazwischen sendet nachsenden() eine Taste aus der Weck-Tabelle (esphomeremote-fruehtasten.h).
 inline volatile bool funk_offen = false;
+// Tasten mit anderer Halten-Aktion (2026-12-10, Weck-Tabelle Merker 0x80): nur senden, wenn sie kurz war. frei_ms =
+// spaetester Zeitpunkt (ms seit Start), zu dem die Taste sicher noch NICHT gedrueckt war - Loslassen vor frei_ms +
+// LANG_MS heisst sicher kurz (key_long_ms 400). Nach dem Aufwachen durch die Taste selbst lief sie schon vor dem Start
+// (Bootloader): BOOT_VOR ms Reserve. Uebergabe (esphomeremote-fruehtasten.h) macht von hier aus weiter.
+static const int32_t LANG_MS = 400;
+static const int32_t BOOT_VOR = 300;
+inline volatile int32_t frei_ms = 0;
+inline uint32_t noch_ms_ = 0;   // Weck-Taste zuletzt sicher noch gedrueckt (ms seit Start)
+inline bool kurz_ok = false;      // Schnellweg: Nur-kurz-Taste war sicher kurz
+inline bool kurz_offen = false;   // Schnellweg: Nur-kurz-Taste noch gedrueckt, kurz noch moeglich (Uebergabe entscheidet)
 
 #if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 5, 0)
 static void gesendet_cb(const esp_now_send_info_t *, esp_now_send_status_t st) {
@@ -148,6 +158,8 @@ static bool senden(const uint8_t mac[6], uint8_t typ, uint32_t param, uint16_t a
   return false;
 }
 
+static bool tabelle(uint8_t taste, std::vector<uint8_t> &blob, size_t &ab, uint8_t &npak, bool *nur_kurz = nullptr);
+
 // Tasten-Chip lesen. warten_ms > 0 (Bewegung): alle 20 ms nachsehen, bis gedrueckt wurde oder ESPHome startet.
 static int tasten_lesen(uint8_t *ev, int max, uint32_t warten_ms) {
   // Display-Beleuchtung (GPIO9, invertiert) sicher aus, BEVOR ihre Haltung geloest wird (wie on_boot 1100)
@@ -184,8 +196,14 @@ static int tasten_lesen(uint8_t *ev, int max, uint32_t warten_ms) {
   if (i2c_master_bus_add_device(bus, &dc, &dev) == ESP_OK) {
     const int64_t ende = esp_timer_get_time() + (int64_t) warten_ms * 1000;
     bool gedrueckt = false;
+    uint8_t taste = 0;
+    int8_t pruefen_kurz = -1;   // -1 noch nicht nachgesehen, 0 Taste ohne andere Halten-Aktion, 1 nur wenn kurz
+    bool los = false;
+    int32_t los_ms = 0;
+    int32_t frei = warten_ms ? 0 : -BOOT_VOR;
     n = 0;
     for (;;) {
+      const int32_t vor = (int32_t) (esp_timer_get_time() / 1000);
       uint8_t reg = 0x03, cnt = 0;
       if (i2c_master_transmit_receive(dev, &reg, 1, &cnt, 1, 50) != ESP_OK) { if (n == 0) n = -1; break; }
       cnt &= 0x0F;
@@ -194,16 +212,42 @@ static int tasten_lesen(uint8_t *ev, int max, uint32_t warten_ms) {
         if (i2c_master_transmit_receive(dev, &r, 1, &e, 1, 50) != ESP_OK) break;
         if ((e & 0x7F) != 0) {
           ev[n++] = e;
-          if (e & 0x80) { gedrueckt = true; if (!druck_ms) druck_ms = (uint32_t) (esp_timer_get_time() / 1000); }
+          if (e & 0x80) {
+            gedrueckt = true;
+            if (!taste) taste = e & 0x7F;
+            if (!druck_ms) druck_ms = (uint32_t) (esp_timer_get_time() / 1000);
+          } else if (taste && (e & 0x7F) == taste && !los) {
+            los = true;
+            los_ms = (int32_t) (esp_timer_get_time() / 1000);
+          }
         }
       }
       if (cnt) {
         const uint8_t clr[2] = {0x02, 0x1F};   // Interrupt-Status loeschen (sonst bleibt INT unten)
         i2c_master_transmit(dev, clr, 2, 50);
       }
+      if (!gedrueckt) frei = vor;   // bis hier sicher nicht gedrueckt
+      else if (!los) noch_ms_ = (uint32_t) (esp_timer_get_time() / 1000);   // Haltezeit fuer den Tasten-Treiber
+      if (gedrueckt && pruefen_kurz < 0) {   // andere Halten-Aktion? (Merker in der Weck-Tabelle)
+        nvs_flash_init();
+        std::vector<uint8_t> blob;
+        size_t ab = 0;
+        uint8_t np = 0;
+        bool nk = false;
+        pruefen_kurz = (tabelle(taste, blob, ab, np, &nk) && nk) ? 1 : 0;
+      }
+      // Nur-kurz-Taste: aufs Loslassen warten, bis es kein kurzer Druck mehr sein kann (danach normal nach dem Start)
+      if (gedrueckt && pruefen_kurz == 1 && !los && n < max && !stopp &&
+          (int32_t) (esp_timer_get_time() / 1000) - frei < LANG_MS) {
+        vTaskDelay(pdMS_TO_TICKS(10));
+        continue;
+      }
       if (gedrueckt || n >= max || stopp || esp_timer_get_time() >= ende) break;
       vTaskDelay(pdMS_TO_TICKS(20));
     }
+    frei_ms = frei;
+    kurz_ok = pruefen_kurz == 1 && los && los_ms - frei < LANG_MS;
+    kurz_offen = pruefen_kurz == 1 && !los && (int32_t) (esp_timer_get_time() / 1000) - frei < LANG_MS;
     i2c_master_bus_rm_device(dev);
   }
   i2c_del_master_bus(bus);
@@ -211,7 +255,7 @@ static int tasten_lesen(uint8_t *ev, int max, uint32_t warten_ms) {
 }
 
 // Weck-Tabelle: Pakete der Taste suchen (Format s. key_config::weck_tabelle_speichern)
-static bool tabelle(uint8_t taste, std::vector<uint8_t> &blob, size_t &ab, uint8_t &npak) {
+static bool tabelle(uint8_t taste, std::vector<uint8_t> &blob, size_t &ab, uint8_t &npak, bool *nur_kurz) {
   nvs_handle_t h;
   if (nvs_open("tasten", NVS_READONLY, &h) != ESP_OK) return false;
   size_t len = 0;
@@ -224,12 +268,13 @@ static bool tabelle(uint8_t taste, std::vector<uint8_t> &blob, size_t &ab, uint8
   if (!ok || blob[0] != 1) return false;
   size_t i = 3;
   for (int k = 0; k < blob[2] && i + 2 <= blob.size(); k++) {
-    const uint8_t code = blob[i], n = blob[i + 1];
+    const uint8_t code = blob[i], n = blob[i + 1] & 0x7F;
     size_t j = i + 2;
     for (int q = 0; q < n && j + 15 <= blob.size(); q++) j += 15 + (blob[j + 13] | (blob[j + 14] << 8));
     if (code == taste) {
       ab = i + 2;
       npak = n;
+      if (nur_kurz) *nur_kurz = (blob[i + 1] & 0x80) != 0;
       return true;
     }
     i = j;
@@ -264,6 +309,8 @@ static void task(void *) {
     f.n = (uint8_t) n;
     memcpy(f.e, ev, n);
     f.gesendet = 0;
+    f.druck_ms = (uint16_t) (bewegung ? druck_ms : 1);   // Tastenwecken: schon vor dem Start gedrueckt
+    f.noch_ms = (uint16_t) noch_ms_;
     f.magic = esphome::tca8418::FRUEH_MAGIC;   // Ereignisse gehoeren jetzt dem Tasten-Treiber
     uint8_t taste = 0;
     for (int i = 0; i < n; i++)
@@ -276,7 +323,9 @@ static void task(void *) {
     std::vector<uint8_t> blob;
     size_t ab = 0;
     uint8_t npak = 0;
-    if (taste != 0 && tabelle(taste, blob, ab, npak) && npak > 0 && (funk || (funk = funk_an(d.kanal)))) {
+    bool nk = false;
+    if (taste != 0 && tabelle(taste, blob, ab, npak, &nk) && npak > 0 && (!nk || kurz_ok) &&
+        (funk || (funk = funk_an(d.kanal)))) {
       bool alle = true;
       size_t j = ab;
       for (uint8_t q = 0; q < npak && j + 15 <= blob.size(); q++) {
@@ -307,7 +356,7 @@ static void task(void *) {
     }
   }
   if (funk) {
-    if (bewegung && bericht.taste == 0) funk_offen = true;   // Uebergabe: offen lassen (s. funk_offen)
+    if (bewegung && (bericht.taste == 0 || kurz_offen)) funk_offen = true;   // Uebergabe: offen lassen (s. funk_offen)
     else funk_aus();
   }
   if (messen && bewegung && !druck_ms) xTaskCreatePinnedToCore(lauscher, "lauscher", 2048, nullptr, 3, nullptr, 0);
@@ -377,6 +426,14 @@ inline bool nachsenden(uint8_t taste) {
     j += 15 + len;
   }
   return ok > 0;
+}
+// Weck-Tabelle: Taste nur senden, wenn sie kurz war (Merker 0x80) - fuer die Uebergabe
+inline bool nur_kurz(uint8_t taste) {
+  std::vector<uint8_t> blob;
+  size_t ab = 0;
+  uint8_t np = 0;
+  bool nk = false;
+  return taste != 0 && tabelle(taste, blob, ab, np, &nk) && nk;
 }
 inline void funk_schliessen() {
   if (!funk_offen) return;

@@ -90,6 +90,18 @@ void TastenKonfig::kurz_speichern_(const std::string &voll_hash) {
            e == ESP_OK ? "" : " - FEHLER");
 }
 
+// Halten = dieselbe Aktion wie kurz (2026-12-10, Nutzer: "Leiser kam richtig spaet"): Leiser ist als short + long
+// (gleich, mit lrepeat) belegt, Lauter als short + repeat. Fuer den ersten Druck beim Start ist das dasselbe - die Taste
+// darf frueh gehen; Halten wiederholt wie bei repeat-Tasten erst nach dem Start nicht mehr.
+static bool lang_wie_kurz_(JsonObjectConst kc) {
+  JsonVariantConst k = kc["short"], l = kc["long"];
+  if (k.isNull() || l.isNull()) return false;
+  std::string a, b;
+  serializeJson(k, a);
+  serializeJson(l, b);
+  return a == b;
+}
+
 void TastenKonfig::weck_tabelle_speichern(int akt, bool erlaubt) {
 #ifdef TK_USE_DIREKT
   std::string t;
@@ -107,7 +119,10 @@ void TastenKonfig::weck_tabelle_speichern(int akt, bool erlaubt) {
       JsonObjectConst kc = taste_cfg_(akt, k);
       // 2026-12-09: auch Tasten mit Wiederholen (Lautstaerke) und HA-Aufrufe ueber das Dock - der Schnellweg sendet jedes
       // aufgezeichnete Paket (Typ egal), das Dock reicht HA-Aufrufe weiter
-      if (kc.isNull() || hat_(kc, DOPPELT) || hat_(kc, LANG)) continue;
+      // 2026-12-10: auch Tasten mit anderer Halten-Aktion - Merker 0x80 im Paket-Zaehler: nur senden, wenn die Taste
+      // schon kurz losgelassen wurde (Schnellweg / Uebergabe pruefen das selbst)
+      if (kc.isNull() || hat_(kc, DOPPELT)) continue;
+      const bool nur_kurz = hat_(kc, LANG) && !lang_wie_kurz_(kc);
       if (!frueh_geeignet_(steps_(kc, KURZ), slot, true) || !nur_dock_ir_(steps_(kc, KURZ))) continue;
       auf.clear();
       direkt_->set_aufnahme(&auf);
@@ -120,7 +135,7 @@ void TastenKonfig::weck_tabelle_speichern(int akt, bool erlaubt) {
       if (auf.empty() || auf.size() > 4) continue;
       std::string e;
       e.push_back((char) k);
-      e.push_back((char) auf.size());
+      e.push_back((char) (auf.size() | (nur_kurz ? 0x80 : 0)));
       for (auto &a : auf) {
         e.append((const char *) a.mac, 6);
         e.push_back((char) a.typ);
@@ -143,7 +158,7 @@ void TastenKonfig::weck_tabelle_speichern(int akt, bool erlaubt) {
     std::string liste;
     size_t i = 3;
     for (int k = 0; k < n && i + 2 <= t.size(); k++) {
-      const uint8_t code = (uint8_t) t[i], np = (uint8_t) t[i + 1];
+      const uint8_t code = (uint8_t) t[i], np = (uint8_t) t[i + 1] & 0x7F;
       liste += std::to_string(code) + " ";
       size_t j = i + 2;
       for (int q = 0; q < np && j + 15 <= t.size(); q++) j += 15 + ((uint8_t) t[j + 13] | ((uint8_t) t[j + 14] << 8));
@@ -173,7 +188,7 @@ bool TastenKonfig::weck_tabelle_senden(uint8_t taste) {
   const uint32_t t0 = millis();
   size_t i = 3;
   for (int k = 0; k < b[2] && i + 2 <= t.size(); k++) {
-    const uint8_t code = b[i], np = b[i + 1];
+    const uint8_t code = b[i], np = b[i + 1] & 0x7F;   // 0x80 = nur kurz (s. weck_tabelle_speichern)
     size_t j = i + 2;
     if (code != taste) {
       for (int q = 0; q < np && j + 15 <= t.size(); q++) j += 15 + (b[j + 13] | (b[j + 14] << 8));
@@ -1014,13 +1029,21 @@ bool TastenKonfig::frueh_geeignet_(JsonArrayConst steps, int slot, bool ha_ok) c
   return dock;
 }
 
-bool TastenKonfig::weck_frueh(int taste, int aktivitaet, bool dunkel) {
+bool TastenKonfig::lang_anders(int taste, int aktivitaet) {
+  if (!aktiv() || taste < 0 || taste >= 110) return false;
+  JsonObjectConst kc = taste_cfg_(aktivitaet, taste);
+  return !kc.isNull() && !hat_(kc, DOPPELT) && hat_(kc, LANG) && !lang_wie_kurz_(kc);
+}
+
+bool TastenKonfig::weck_frueh(int taste, int aktivitaet, bool dunkel, bool kurz_sicher) {
 #ifdef TK_USE_DIREKT
   if (!aktiv() || direkt_ == nullptr || taste < 0 || taste >= 110) return false;
   JsonObjectConst kc = taste_cfg_(aktivitaet, taste);
+  // kurz_sicher (2026-12-10): die Taste ist schon kurz losgelassen - eine andere Halten-Aktion steht nicht mehr aus
   // Wiederholen beim Halten (Lautstaerke, 2026-12-09): der erste Druck geht schon beim Start, Halten wiederholt erst
   // danach nicht mehr - wie bisher geht die Taste sonst erst nach dem ganzen Start einmal raus
-  if (kc.isNull() || hat_(kc, DOPPELT) || hat_(kc, LANG)) return false;
+  if (kc.isNull() || hat_(kc, DOPPELT)) return false;
+  if (hat_(kc, LANG) && !lang_wie_kurz_(kc) && !kurz_sicher) return false;
   const int slot = aktivitaet_slot(aktivitaet);
   if (!frueh_geeignet_(steps_(kc, KURZ), slot, true)) {
     ESP_LOGI(TAG, "Weck-Taste %d: nicht ueber das Dock belegt - normal nach dem Start", taste);

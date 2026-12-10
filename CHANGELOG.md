@@ -1,5 +1,17 @@
 # What's new · Was ist neu
 
+## 2026.12.11.1 (2026-12-11)
+
+- **Keys held while waking up:** a key pressed and held during start-up now counts as "held" (before it always counted as short, e.g. "Close app" became a plain Back)
+- **Early send on wake-up:** keys with their own hold action are sent early as soon as the press is surely short; keys whose short and hold actions are the same (e.g. volume) right away
+
+<details><summary>Deutsch</summary>
+
+- **Tasten beim Aufwachen gehalten:** eine schon beim Start gedrückte und gehaltene Taste gilt jetzt als „gehalten“ (vorher immer als kurz, z. B. kam statt „App beenden“ nur ein Zurück)
+- **Frühes Senden beim Aufwachen:** Tasten mit eigener Halten-Aktion werden früh gesendet, sobald sicher ist, dass der Druck kurz war; Tasten, bei denen kurz und gehalten gleich belegt sind (z. B. Lautstärke), sofort
+
+</details>
+
 ## 2026.12.10.3 (2026-12-10)
 
 Remote: when the remote is woken by docking or plugging in the charging cable, the fast path now also takes the first key immediately (previously after ~1.6 s). Fixed: after waking, the remote sometimes briefly reported 'charging' without a cable and therefore stayed awake. Developer option: the boot timeline now shows the wake pin (W) and the key press time up to the end of startup (P).
