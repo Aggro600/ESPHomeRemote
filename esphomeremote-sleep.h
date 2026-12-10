@@ -17,7 +17,10 @@ inline const char *tiefschlaf_sperre(bool mit_ble = true) {
   // ohne das blieb Remote 1 eine ganze Nacht wach, weil das WLAN nie kam (2026-10-26). Hoechstens 10 min warten.
   if (!api_ever->value() && direkt->ok_ms() == 0 && !zustand_da->value() && millis() < 600000)
     return "noch nicht mit Home Assistant verbunden";
-  if (laedt->value() || charger_present->state) return "laedt";
+  // Laden (2026-12-10, Nutzer: Remote stand auf "laedt", obwohl weder Dock noch USB): nach dem Aufwachen meldet der
+  // MAX17048 oft kurz eine positive Rate (Spannung erholt sich ohne Last) - das hielt die Remote wach. Die Rate zaehlt
+  // nur noch, wenn in diesem Start schon das Kabel da war (charge_latch, z. B. voller Akku: Ladepin flackert/hochohmig).
+  if (charger_present->state || (laedt->value() && charge_latch->value())) return "laedt";
   if (voice_active->value()) return "Sprachabfrage";
   if (host_mic->value()) return "Mikrofon vom Bluetooth-Geraet offen";
   if (ota_aktiv->value()) return "Update/Wartung";

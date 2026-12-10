@@ -28,9 +28,19 @@ esphome:
       then:
         - lambda: |-
             schnellweg::messen = 1;   // ab dem naechsten Aufwachen auch die INT-Leitung beobachten
+            { char b[32]; snprintf(b, sizeof(b), "L%u S%u-%u", (unsigned) schnellweg::bootzeit_loop, (unsigned) schnellweg::bootzeit_c, (unsigned) schnellweg::bootzeit_e); bootzeit::mark(b); }
+            {   // Weckpin (2026-12-10): W + K Ladekabel (GPIO1) / B Bewegung (GPIO2) / T Taste (GPIO8), leer = kein ext1
+              const uint32_t w = id(weck_pins);
+              char b[8]; snprintf(b, sizeof(b), "W%s%s%s", (w & (1u << 1)) ? "K" : "", (w & (1u << 2)) ? "B" : "", (w & (1u << 8)) ? "T" : "");
+              bootzeit::mark(b);
+            }
+    # P erst am Ende des Starts (2026-12-10): der lauscher sieht die INT-Leitung jetzt bis hier, auch waehrend der
+    # Uebergabe (fruehtasten) - zeigt, ob eine Taste zwischen ~1,5 und ~3,3 s gedrueckt, aber nicht frueh gesendet wurde
+    - priority: -260
+      then:
+        - lambda: |-
             schnellweg::lausch_stopp = true;
             if (schnellweg::druck_ms) { char b[16]; snprintf(b, sizeof(b), "P%u", (unsigned) schnellweg::druck_ms); bootzeit::mark(b); }
-            { char b[32]; snprintf(b, sizeof(b), "L%u S%u-%u", (unsigned) schnellweg::bootzeit_loop, (unsigned) schnellweg::bootzeit_c, (unsigned) schnellweg::bootzeit_e); bootzeit::mark(b); }
 
 text_sensor:
   # Funk-Messung (2026-12-08): ESP-NOW-Bestaetigung und Bluetooth-Start je Aufwachen (esphomeremote-wifi.h funkmess)

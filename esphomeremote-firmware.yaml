@@ -59,7 +59,7 @@ esphome:
   friendly_name: ${friendly_name}
   project:   # Version: setzt tools/release.py, der Konfigurator vergleicht sie mit der Integration (Update-Hinweis)
     name: aggro600.esphomeremote
-    version: "2026.12.10.2"
+    version: "2026.12.10.3"
   # Bringt esp_pm.h fuer die Prozessor-Drosselung mit.
   includes:
     - <esp_flash.h>
@@ -126,7 +126,7 @@ esphome:
         - lambda: |-
             schnellweg::abwarten();
             const bool taste = esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT1 &&
-                               (esp_sleep_get_ext1_wakeup_status() & ((1ULL << 8) | (1ULL << 2)));
+                               (esp_sleep_get_ext1_wakeup_status() & ((1ULL << 8) | (1ULL << 2) | (1ULL << 1)));
             id(tk_cfg).set_schnell_laden(taste);
     - priority: 1100
       then:
@@ -164,7 +164,8 @@ esphome:
             // Repeater hoert dort nicht, und uebers Heimnetz ging es erst nach ~4 s. So funkt dock_direkt selbst auf dem
             // Kanal des Docks.
             // Auch beim Wecken durch Bewegung (Hochnehmen, GPIO2): meist folgt gleich ein Tastendruck.
-            if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT1 && (esp_sleep_get_ext1_wakeup_status() & ((1ULL << 8) | (1ULL << 2)))) {
+            // Ebenso Ladekabel (GPIO1, 2026-12-10): Abheben vom Dock weckt manchmal nur darueber (s. Schnellweg).
+            if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT1 && (esp_sleep_get_ext1_wakeup_status() & ((1ULL << 8) | (1ULL << 2) | (1ULL << 1)))) {
               wifi::global_wifi_component->set_enable_on_boot(false);
               id(wlan_nach_weck) = true;
             }

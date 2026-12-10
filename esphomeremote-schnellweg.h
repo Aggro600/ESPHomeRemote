@@ -56,7 +56,7 @@ static RTC_NOINIT_ATTR Bericht bericht;
 static const uint32_t BERICHT_MAGIC = 0x53574245u;   // "SWBE"
 // Messung/Experiment (2026-12-09, Nutzer: "so schnell wie moeglich"):
 // - druck_ms: wann die erste Taste wirklich gedrueckt wurde (ms seit Start) - im Schnellweg aus dem Tasten-Chip, danach
-//   bis on_boot 248 aus der INT-Leitung (lauscher). Landet als "P<ms>" im Boot-Zeitplan.
+//   bis zum Ende des Starts (on_boot -260, Dev-Paket) aus der INT-Leitung (lauscher). Landet als "P<ms>" im Boot-Zeitplan.
 // - warten_ms: nach dem Aufwachen durch Bewegung wartet der Schnellweg bis zu dieser Zeit (ms seit Start) auf eine Taste,
 //   bevor ESPHome startet (0 = wie bisher nur bis ESPHome kommt, ~0,8 s). RTC: bleibt ueber den Tiefschlaf.
 inline volatile uint32_t druck_ms = 0;
@@ -336,7 +336,9 @@ __attribute__((constructor(102))) static void starten() {
   // sucht darin die Aus-Taste (102). Vorher leerte der Schnellweg ihn, die Remote liess sich nur noch per Kabel starten.
   if (g_ausgeschaltet == AUSGESCHALTET_MAGIC || g_akku_leer == AKKU_LEER_MAGIC) return;
   if (esp_sleep_get_wakeup_cause() != ESP_SLEEP_WAKEUP_EXT1) return;
-  if (!(esp_sleep_get_ext1_wakeup_status() & ((1ULL << 8) | (1ULL << 2)))) return;   // Taste oder Bewegung
+  // Taste, Bewegung oder Ladekabel (GPIO1, seit 2026-12-10: Abheben vom Dock weckte gelegentlich nur ueber das Kabel -
+  // Schnellweg lief nicht, eine Taste kam erst nach ~1,6 s an). Ladekabel wie Bewegung: auf eine Taste warten.
+  if (!(esp_sleep_get_ext1_wakeup_status() & ((1ULL << 8) | (1ULL << 2) | (1ULL << 1)))) return;
   laeuft = true;
   bootzeit_c = (uint32_t) (esp_timer_get_time() / 1000);
   // Kern 0: ESPHome (loopTask) laeuft auf Kern 1 (esphome/components/esp32/core.cpp) - so bremst der Funkstart hier

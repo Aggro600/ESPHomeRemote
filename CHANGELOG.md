@@ -1,5 +1,15 @@
 # What's new · Was ist neu
 
+## 2026.12.10.3 (2026-12-10)
+
+Remote: when the remote is woken by docking or plugging in the charging cable, the fast path now also takes the first key immediately (previously after ~1.6 s). Fixed: after waking, the remote sometimes briefly reported 'charging' without a cable and therefore stayed awake. Developer option: the boot timeline now shows the wake pin (W) and the key press time up to the end of startup (P).
+
+<details><summary>Deutsch</summary>
+
+Remote: Wird die Remote durch Einlegen ins Dock oder Einstecken des Ladekabels geweckt, nimmt der Schnellweg die erste Taste jetzt ebenfalls sofort an (vorher erst nach ~1,6 s). Behoben: Nach dem Aufwachen meldete die Remote manchmal kurz 'laedt', obwohl kein Kabel steckte, und blieb dadurch wach. Entwickler-Option: Boot-Zeitplan zeigt jetzt Weckpin (W) und den Zeitpunkt des Tastendrucks bis zum Ende des Starts (P).
+
+</details>
+
 ## 2026.12.10.2 (2026-12-10)
 
 ### Hardware test for everyone
