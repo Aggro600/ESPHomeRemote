@@ -59,7 +59,7 @@ esphome:
   friendly_name: ${friendly_name}
   project:   # Version: setzt tools/release.py, der Konfigurator vergleicht sie mit der Integration (Update-Hinweis)
     name: aggro600.esphomeremote
-    version: "2026.12.8.2"
+    version: "2026.12.10.1"
   # Bringt esp_pm.h fuer die Prozessor-Drosselung mit.
   includes:
     - <esp_flash.h>
@@ -75,6 +75,7 @@ esphome:
     - esphomeremote-wifi.h
     - esphomeremote-durchsage.h   # Durchsage per WLAN ohne Bluetooth-Schicht (2026-11-09)
     - esphomeremote-schnellweg.h   # Weck-Taste ganz am Anfang per ESP-NOW ans Dock (2026-11-05)
+    - esphomeremote-fruehtasten.h   # Weck-Taste waehrend Display/LVGL-Aufbau (2026-12-09)
     - esphomeremote-sd-images.h
     - esphomeremote-levels.h
     - esphomeremote-battery.h
@@ -303,19 +304,78 @@ esphome:
             // Funkkonzept "Dock, WLAN als Ausweg" (2026-10-25): ha_link_modus 3 = kein Bluetooth zu HA - der Link wird
             // gar nicht erst beworben; HA laeuft ueber das Dock (ESP-NOW) oder bei Bedarf ueber das eigene WLAN
             id(kb).set_link_gesperrt(id(ha_link_modus) == 3);
+    # Luecke beim Start schliessen (2026-12-10, Nutzer: "einen Bereich nach dem Aufwachen, wo keine Tasten angenommen
+    # werden"): bisher sah ab dem Start von ESPHome (~1,0 s, Ende Schnellweg) bis on_boot 248 (~1,7 s) niemand nach
+    # den Tasten, und waehrend voll_laden (bis ~2,2 s) nur einmal. Jetzt achtet der Task in esphomeremote-fruehtasten.h
+    # gleich nach dem Einrichten des Tastenchips (Stufe 600) alle 15 ms auf den Tastenchip - Weg je nach Stand:
+    #   bis 251: ueber den noch offenen Funk des Schnellwegs (nur nach Bewegung, s. schnellweg::funk_offen)
+    #   248 bis Ende voll_laden: ueber dock_direkt aus der Weck-Tabelle
+    #   danach: weck_frueh mit der Belegung (wie bisher)
+    # Zeitplan-Marken: B/C/T<Taste> gesendet (Abschnitt), N = nicht frueh sendbar, X = Einstellung laesst es nicht zu.
+    - priority: 599
+      then:
+        - lambda: |-
+            id(tk_cfg).direkt_sperren = fruehtasten::sperren;
+            fruehtasten::pruefen_ = []() {
+              const uint8_t wk = id(keypad).nachlesen();
+              if (wk == 0 || wk == fruehtasten::versucht) return;
+              char mk[8];
+              if (id(weck_dock) != 0 || id(weck_tasten) != 2) {
+                fruehtasten::versucht = wk;
+                snprintf(mk, sizeof(mk), "X%u", wk); bootzeit::mark(mk);
+                return;
+              }
+              auto erledigt = [&](char weg) {
+                fruehtasten::versucht = wk;
+                id(keypad).weck_erledigt();
+                id(last_input_ms) = millis();
+                id(last_key_ms) = millis();
+                snprintf(mk, sizeof(mk), "%c%u", weg, wk); bootzeit::mark(mk);
+                weck_log("Taste beim Start uebers Dock gesendet");
+              };
+              if (!fruehtasten::dock_da) {   // vor dock_direkt: Funk des Schnellwegs (sonst gleich nochmal ab 248)
+                if (fruehtasten::versucht_b == wk) return;
+                fruehtasten::versucht_b = wk;
+                if (schnellweg::nachsenden(wk)) erledigt('B');
+                return;
+              }
+              if (fruehtasten::umbau) {   // Belegung wird umgebaut: nur die Weck-Tabelle (sonst nach voll_laden)
+                if (fruehtasten::versucht_c == wk) return;
+                fruehtasten::versucht_c = wk;
+                if (id(tk_cfg).weck_tabelle_senden(wk)) erledigt('C');
+                return;
+              }
+              fruehtasten::versucht = wk;   // jede Weck-Taste nur einmal versuchen
+              id(tk_cfg).bt_weg_modus = []() { return (int) id(bt_weg); };   // sonst erst in tasten::einrichten (-100)
+              id(tk_cfg).ha_dock_modus = []() { return (int) id(ha_dock); };   // HA-Tasten beim Start ueber das Dock
+              if (id(tk_cfg).weck_frueh(wk, id(tk_cfg).tasten_akt(id(activity), id(akt_an)), true)) erledigt('T');
+              else { snprintf(mk, sizeof(mk), "N%u", wk); bootzeit::mark(mk); }
+            };
+            fruehtasten::starten();
+    # Funk des Schnellwegs schliessen, bevor WLAN (250) und dock_direkt (249) ihn selbst einrichten
+    - priority: 251
+      then:
+        - lambda: '{ fruehtasten::Sperre sp; schnellweg::funk_schliessen(); }'
     # Weck-Taste schon waehrend des Starts senden (2026-10-23, Einstellung weck_dock): direkt nach dock_direkt (249),
     # vor Display (245) und LVGL - ~1 s nach dem Aufwachen statt ~3,7 s. Nur Tasten, die lediglich "kurz" mit
     # Bluetooth/Infrarot/433 MHz ueber ein Dock belegt sind (tasten_konfig::weck_frueh); alles andere wie bisher.
     - priority: 248
       then:
         - lambda: 'bootzeit::mark("248");'
+        # Messmarken P/L/S (wann gedrueckt, app_main, Schnellweg): nur mit den Entwickler-Werkzeugen (remote-dev-tests.yaml)
+        # Uebergabe (2026-12-10): ab hier geht dock_direkt - der Task (on_boot 599) sendet jetzt darueber
+        - lambda: '{ fruehtasten::Sperre sp; fruehtasten::dock_da = true; }'
         - script.execute: weck_frueh_pruefen
     # Volle Belegung direkt nach der Weck-Taste (2026-11-05: beim Aufwachen kam zuerst nur die Kurzfassung) - vor dem
     # Menue (-100), das sie braucht
     - priority: 247.9
       then:
         - lambda: 'bootzeit::mark("247.9");'
+        # Waehrend voll_laden die Belegung umbaut, sendet der Task (on_boot 599) nur aus der Weck-Tabelle (2026-12-10;
+        # vorher startete er erst danach)
+        - lambda: '{ fruehtasten::Sperre sp; fruehtasten::umbau = true; }'
         - lambda: 'id(tk_cfg).voll_laden();'
+        - lambda: '{ fruehtasten::Sperre sp; fruehtasten::umbau = false; }'
     # Rest der 300 ms Einschwingzeit von Panel-Regler und Touch (s. on_boot 1100) - direkt vor dem Display (245)
     - priority: 245.5
       then:
@@ -335,6 +395,7 @@ esphome:
     # Schnellweg (2026-11-05): Ergebnis ins Weckprotokoll
     - priority: -250
       then:
+        - lambda: 'fruehtasten::stoppen();'   # vor loop(): ab jetzt wertet der Tastentreiber alles normal aus
         - lambda: 'bootzeit::mark("-250");'
         - lambda: |-
             const std::string t = schnellweg::text();
@@ -382,6 +443,8 @@ esphome:
               const uint32_t st = id(weck_pins);
               dunkel = (st & (1u << 2)) && !(st & ((1u << 8) | (1u << 1))) && id(motion_mode) == 0 && !id(klopf_wake);
             }
+            // Funk-Messung (Entwicklermodus): Timer-Wecken bleibt dunkel
+            if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER && funkmess::timer_s) dunkel = true;
             id(dunkel_start) = dunkel;
             { char b[48]; snprintf(b, sizeof(b), "Weck-Taste %u Pins 0x%x dunkel %d @%u", wk, (unsigned) id(weck_pins), dunkel ? 1 : 0, (unsigned) millis()); weck_log(b); }
             if (dunkel) {
@@ -2913,15 +2976,7 @@ script:
     mode: single
     then:
       - lambda: |-
-          const uint8_t wk = id(keypad).nachlesen();
-          if (wk == 0 || id(weck_dock) != 0 || id(weck_tasten) != 2) return;
-          id(tk_cfg).bt_weg_modus = []() { return (int) id(bt_weg); };   // sonst erst in tasten::einrichten (-100)
-          if (id(tk_cfg).weck_frueh(wk, id(tk_cfg).tasten_akt(id(activity), id(akt_an)), true)) {
-            id(keypad).weck_erledigt();
-            id(last_input_ms) = millis();
-            id(last_key_ms) = millis();
-            weck_log("Taste beim Start uebers Dock gesendet");
-          }
+          fruehtasten::pruefen();   // s. on_boot 248 und esphomeremote-fruehtasten.h (unter der Sperre)
 
   # Akku ueber das Dock (2026-11-17): das Dock reicht je Remote hoechstens alle 20 s Werte weiter (dock_direkt) - kam
   # gerade eine Meldung (z. B. direkt nach dem Aufwachen), kurz warten, sonst ginge der Akkustand verloren
@@ -2968,6 +3023,8 @@ script:
           d["w"] = wlan_zugriff::g_rest > 0 ? wlan_zugriff::g_zustand + "|" + std::to_string(wlan_zugriff::g_rest) : wlan_zugriff::g_zustand;
           d["f"] = std::to_string(flashzaehler::summe());   // Flash-Schreibzugriffe seit Strom an (2026-11-13)
           if (!wlan_zugriff::g_ein_text.empty()) d["z"] = wlan_zugriff::g_ein_text;   // WLAN-Einschaltungen (Entwicklermodus, 2026-12-08)
+          if (!funkmess::text.empty()) d["m"] = funkmess::text;   // Funk-Messung (Entwicklermodus, 2026-12-08)
+          if (!funkmess::text.empty() && bootzeit::len) d["bz"] = std::string(bootzeit::buf, bootzeit::len);   // Startzeiten je Stufe (Funk-Messung)
           // Nur bei Aenderung, sonst hoechstens alle 30 min (2026-11-17, vorher 10); vor dem Tiefschlaf immer (2026-10-25,
           // vorher jede Minute - Funk und Dock-Last). Spannung zaehlt nicht als Aenderung (schwankt staendig).
           // Akku: zaehlt bei jedem vollen Prozent (akku_dock_schritt, seit 2026-11-30 wieder; 17.-30.11. erst ab 5 %);
@@ -3486,6 +3543,7 @@ script:
           }
           esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
           esp_sleep_enable_ext1_wakeup(mask, ESP_EXT1_WAKEUP_ANY_LOW);
+          if (funkmess::timer_s) esp_sleep_enable_timer_wakeup((uint64_t) funkmess::timer_s * 1000000ULL);   // Funk-Messung
           { char wb[64]; snprintf(wb, sizeof(wb), "Schlaf-Maske 0x%llx, Pins jetzt: GPIO1=%d GPIO2=%d GPIO8=%d", (unsigned long long) mask,
                                   gpio_get_level(GPIO_NUM_1), gpio_get_level(GPIO_NUM_2), gpio_get_level(GPIO_NUM_8)); weck_log(wb); }
           ESP_LOGI("schlaf", "ext1 scharf: mask=0x%llx (GPIO8 Taste%s%s)",

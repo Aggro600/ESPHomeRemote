@@ -203,6 +203,11 @@ class TastenKonfig : public Component {
   // sind und mindestens einer ueber ein Dock geht - dann per Funk ans Dock (Ausweichwege wie sonst, laufen ggf. erst
   // nach dem Start weiter). true = gesendet, die Tastenmatrix soll die Weck-Taste nicht noch einmal melden.
   bool weck_frueh(int taste, int aktivitaet, bool dunkel);
+  // Luecke beim Start (2026-12-10): Taste aus der Weck-Tabelle senden, ohne die Belegung anzufassen - waehrend
+  // voll_laden() sie gerade umbaut (anderer Task). true = mindestens ein Paket ging raus.
+  bool weck_tabelle_senden(uint8_t taste);
+  // Waehrend voll_laden(): die Stellen, an denen dock_direkt angefasst wird, gegen den Task oben sperren (true = sperren)
+  std::function<void(bool)> direkt_sperren;
   // Einen IR-Schritt (JSON wie in der Belegung) sofort senden - Test aus dem Konfigurator, Sendeweg wie eingestellt.
   void ir_test(const std::string &json);
   // Name des Bluetooth-Platzes i (0..3) aus dem Konfigurator, leer = nicht vergeben.
@@ -328,7 +333,7 @@ class TastenKonfig : public Component {
   uint8_t sprache_platz_{0};
   bool sprache_da_{false};
   void notweg_();   // Bluetooth-Platz der Aktivitaet beim fruehen Versand (die Tastatur kennt ihn noch nicht)
-  bool frueh_geeignet_(JsonArrayConst steps, int slot) const;
+  bool frueh_geeignet_(JsonArrayConst steps, int slot, bool ha_ok = false) const;
   struct DockOffen { bool an{false}; uint8_t platz{0}; uint32_t ms{0}; std::function<void()> nicht_da; };
   DockOffen dock_offen_;
   struct Maus { int16_t dx{0}, dy{0}, rad{0}; uint8_t knoepfe{0}, gesendet{0}; bool offen{false}; std::string dock; uint8_t platz{0}; uint32_t ms{0}, ziel_ms{0}; bool ziel{false}; };

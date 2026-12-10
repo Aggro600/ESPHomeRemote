@@ -7951,7 +7951,9 @@ const FunktionenTab = {
           <button class="btn small" data-tv="${esc(tid)}" data-a="fk_kam" data-e="${esc(x.id)}" title="Jetzt auf diesem Fernseher zeigen"><ha-icon icon="mdi:television-play"></ha-icon>Zeigen</button>
           ${k.weg === "hatv" ? "" : `<span class="inl" title="Fortschritts-Leiste im Kamerabild (Streamer-App 1.26): Restzeit, Endzeit und Leiste – z. B. beim 3D-Drucker der Sensor „Endzeit“">
             <select data-tv="${esc(tid)}" data-fk="kam_leiste" data-e="${esc(x.id)}"><option value="">Keine Leiste</option>${this._leisteQuellen(v.leiste).map((e) => `<option value="${esc(e)}" ${e === v.leiste ? "selected" : ""}>Leiste: ${esc(this._hass.states[e]?.attributes.friendly_name || e)}</option>`).join("")}</select>
-            ${v.leiste ? `<select data-tv="${esc(tid)}" data-fk="kam_leiste_lage" data-e="${esc(x.id)}"><option value="bottom" ${v.leiste_lage !== "top" ? "selected" : ""}>unten</option><option value="top" ${v.leiste_lage === "top" ? "selected" : ""}>oben</option></select>` : ""}</span>`}` : ""}</div>`; }).join("");
+            ${v.leiste ? `<select data-tv="${esc(tid)}" data-fk="kam_leiste_lage" data-e="${esc(x.id)}"><option value="bottom" ${v.leiste_lage !== "top" ? "selected" : ""}>unten</option><option value="top" ${v.leiste_lage === "top" ? "selected" : ""}>oben</option></select>
+            <select data-tv="${esc(tid)}" data-fk="kam_leiste_wert" data-e="${esc(x.id)}" title="Zusatzwert neben der Leiste, z. B. die Druckbetttemperatur"><option value="">Kein Zusatzwert</option>${this._leisteWerte(v.leiste, v.leiste_wert).map((e) => `<option value="${esc(e)}" ${e === v.leiste_wert ? "selected" : ""}>Zusatz: ${esc(this._hass.states[e]?.attributes.friendly_name || e)}</option>`).join("")}</select>
+            ${v.leiste_wert ? `<select data-tv="${esc(tid)}" data-fk="kam_leiste_wert_wann" data-e="${esc(x.id)}"><option value="fertig" ${v.leiste_wert_wann !== "immer" ? "selected" : ""}>wenn fertig</option><option value="immer" ${v.leiste_wert_wann === "immer" ? "selected" : ""}>immer</option></select>` : ""}` : ""}</span>`}` : ""}</div>`; }).join("");
     const neu = c.neustart.map((g, i) => `<div class="fneu">
         <input data-fk="ns_name" data-i="${i}" value="${esc(g.name)}" placeholder="Name, z. B. Streamer">
         ${wahl(`data-fk="ns_entity" data-i="${i}" title="Android-TV-Entität (Integration Android Debug Bridge)"`, F.media, g.entity, "– Entität wählen –")}
@@ -8029,7 +8031,7 @@ const FunktionenTab = {
     if (!f || !c) return false;
     if (["tv", "streamer", "cec"].includes(f)) await this._fktSetzen({ tv_eingang: { [f]: t.value } });
     // Kamera auf dem Fernseher: tv = Kennung des Fernsehers ("" = der erste)
-    else if (t.dataset.tv != null && ["notify", "go2rtc", "position", "groesse", "weg", "quelle", "kstreamer", "sekunden", "titel", "titel_lage", "schliessen", "tvname", "kam_an", "kam_name", "kam_src", "kam_leiste", "kam_leiste_lage"].includes(f)) {
+    else if (t.dataset.tv != null && ["notify", "go2rtc", "position", "groesse", "weg", "quelle", "kstreamer", "sekunden", "titel", "titel_lage", "schliessen", "tvname", "kam_an", "kam_name", "kam_src", "kam_leiste", "kam_leiste_lage", "kam_leiste_wert", "kam_leiste_wert_wann"].includes(f)) {
       const tv = t.dataset.tv, k = tv ? (c.kamera_tvs || []).find((x) => x.id === tv) : c.kamera_tv;
       if (!k) return true;
       let w;
@@ -8042,7 +8044,7 @@ const FunktionenTab = {
       else if (f === "titel") w = { titel: t.checked };
       else if (f === "schliessen") w = { schliessen: t.checked };
       else if (f === "kam_an") w = { kameras: { [t.dataset.e]: t.checked ? { name: "", src: "" } : null } };
-      else { const v = { ...(k.kameras[t.dataset.e] || {}) }; v[{ kam_name: "name", kam_src: "src", kam_leiste: "leiste", kam_leiste_lage: "leiste_lage" }[f]] = t.value; w = { kameras: { [t.dataset.e]: v } }; }
+      else { const v = { ...(k.kameras[t.dataset.e] || {}) }; v[{ kam_name: "name", kam_src: "src", kam_leiste: "leiste", kam_leiste_lage: "leiste_lage", kam_leiste_wert: "leiste_wert", kam_leiste_wert_wann: "leiste_wert_wann" }[f]] = t.value; w = { kameras: { [t.dataset.e]: v } }; }
       await this._fktSetzen({ kamera_tv: { tv, ...w } });
     } else if (f.startsWith("ns_")) {
       const l = c.neustart.map((x) => ({ ...x })), i = Number(t.dataset.i);
@@ -8052,6 +8054,18 @@ const FunktionenTab = {
     else if (f === "dock_wache") await this._fktSetzen({ dock_wache: t.checked });
     else if (f === "dock_block_kb") await this._fktSetzen({ dock_block_kb: Number(t.value) });
     return true;
+  },
+  // Zusatzwerte neben der Leiste (2026-12-08): Sensoren mit Zahl/Einheit vom selben Geraet wie die Leiste zuerst
+  // (3D-Drucker: Druckbett-, Duesen-, Kammertemperatur ...), dann alle anderen mit Einheit
+  _leisteWerte(quelle, akt) {
+    const st = this._hass.states, ents = this._hass.entities || {};
+    const geraet = ents[quelle]?.device_id;
+    const mitEinheit = Object.keys(st).filter((e) => e.startsWith("sensor.") && st[e].attributes.unit_of_measurement);
+    const name = (e) => st[e]?.attributes.friendly_name || e;
+    const gleich = geraet ? mitEinheit.filter((e) => ents[e]?.device_id === geraet).sort((a, b) => name(a).localeCompare(name(b))) : [];
+    const rest = mitEinheit.filter((e) => !gleich.includes(e)).sort((a, b) => name(a).localeCompare(name(b)));
+    const l = [...gleich, ...rest];
+    return akt && !l.includes(akt) ? [akt, ...l] : l;
   },
   // Quellen fuer die Kamera-Leiste (2026-12-08): Timer und Sensoren mit Endzeit (timestamp) oder Restzeit (duration)
   _leisteQuellen(akt) {

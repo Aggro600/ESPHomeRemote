@@ -26,6 +26,8 @@ extern void weck_log(const char *s) __attribute__((weak));
 namespace esphome {
 namespace espidf_ble_keyboard {
 
+uint32_t g_mess_stack_ms = 0, g_mess_werbung_ms = 0, g_mess_verbunden_ms = 0;   // Funk-Messung (2026-12-08)
+
 static const char *TAG = "espidf_ble_keyboard";
 static EspidfBleKeyboard *s_instance = nullptr;
 #define GATTS_APP_ID 0x55
@@ -640,6 +642,7 @@ static void gap_event_handler(esp_gap_ble_cb_event_t event, esp_ble_gap_cb_param
         case ESP_GAP_BLE_EXT_ADV_START_COMPLETE_EVT:
             if (param->ext_adv_start.status == ESP_BT_STATUS_SUCCESS) {
                 s_adv_running = true;
+                if (!g_mess_werbung_ms) g_mess_werbung_ms = millis();
                 ESP_LOGI(TAG, "GAP: Advertising started (%02X:%02X:..:%02X)", s_adv_addr[0], s_adv_addr[1], s_adv_addr[5]);
             } else {
                 s_adv_running = false;
@@ -1217,6 +1220,7 @@ static void gatts_event_handler(esp_gatts_cb_event_t event, esp_gatt_if_t gatts_
                 break;
             }
             ESP_LOGI(TAG, "GATTS: Connected (conn %u)", param->connect.conn_id);
+            if (!g_mess_verbunden_ms) g_mess_verbunden_ms = millis();
             // HALINK: eine Verbindung beendet das (Legacy-)Werbe-Set immer - auch die gerichtete Werbung, fuer die
             // kein ADV_TERMINATED kam. Sonst blieb s_adv_running stehen und der Link-Waechter startete nie neu
             // (nach dem Neustart: Streamer verbunden, keine Link-Werbung, 2026-10-06).
@@ -2874,6 +2878,7 @@ void EspidfBleKeyboard::setup() {
     if (bt_ret == ESP_OK) bt_ret = esp_bt_controller_enable(ESP_BT_MODE_BLE);
     if (bt_ret == ESP_OK) bt_ret = esp_bluedroid_init();
     if (bt_ret == ESP_OK) bt_ret = esp_bluedroid_enable();
+    if (bt_ret == ESP_OK) g_mess_stack_ms = millis();
     if (bt_ret != ESP_OK) {
         ESP_LOGE(TAG, "BLE stack failed to start: %s", esp_err_to_name(bt_ret));
         mark_failed();

@@ -89,6 +89,8 @@ const KeyboardLayout *layout_at(size_t i);
 // Sprachdienst nutzt (GET_CAPS). Andere Hosts (Tablet, TV) beantworten die MTU-Anfrage der Remote nicht -
 // die Remote wartete dann 30 s (ATT-Timeout), Tasten stauten sich, Verbindung riss ab.
 void ble_mtu_client_anfordern();
+// Funk-Messung (2026-12-08): ms seit Start, wann Bluetooth bereit war / zuerst warb / zuerst verbunden war (0 = noch nicht)
+extern uint32_t g_mess_stack_ms, g_mess_werbung_ms, g_mess_verbunden_ms;
 
 class AtvVoiceHook {
  public:

@@ -57,6 +57,8 @@ WERTE = {
     "w": ("sensor", "wlan_zustand", str),   # 2026-10-29: aus | immer | Grund|Restsekunden
     "f": ("sensor", "flash_schreibzugriffe", _zahl),   # 2026-11-13: Flash-Schreibzugriffe seit Strom an
     "z": ("sensor", "wlan_einschaltungen", str),   # 2026-12-08: WLAN an je Grund (nur Entwicklermodus)
+    "m": ("sensor", "funk_messung", str),   # 2026-12-08: ESP-NOW/Bluetooth-Zeiten je Aufwachen (nur Entwicklermodus)
+    "bz": ("sensor", "boot_zeitplan", str),   # 2026-12-09: Startzeiten je on_boot-Stufe (nur mit Funk-Messung)
 }
 # Ereignisse, die eine Remote ohne eigene HA-Verbindung ueber das Dock schicken darf (Dienst remote_event, 2026-11-17)
 EREIGNISSE_UEBER_DOCK = frozenset({
@@ -76,6 +78,8 @@ ART = {
     "w": ("WLAN-Zustand", "mdi:wifi", None, None),
     "f": ("Flash-Schreibzugriffe", "mdi:memory", None, None),
     "z": ("WLAN-Einschaltungen", "mdi:wifi-plus", None, None),
+    "m": ("Funk-Messung", "mdi:timer-outline", None, None),
+    "bz": ("Boot-Zeitplan", "mdi:timer-cog-outline", None, None),
 }
 FREI = ("unavailable", "unknown")
 

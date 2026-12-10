@@ -54,6 +54,19 @@ inline volatile bool ack = false;
 struct Bericht { uint32_t magic; uint8_t taste; uint8_t pakete; uint8_t ok; uint8_t bewegung; uint16_t ack_ms; };
 static RTC_NOINIT_ATTR Bericht bericht;
 static const uint32_t BERICHT_MAGIC = 0x53574245u;   // "SWBE"
+// Messung/Experiment (2026-12-09, Nutzer: "so schnell wie moeglich"):
+// - druck_ms: wann die erste Taste wirklich gedrueckt wurde (ms seit Start) - im Schnellweg aus dem Tasten-Chip, danach
+//   bis on_boot 248 aus der INT-Leitung (lauscher). Landet als "P<ms>" im Boot-Zeitplan.
+// - warten_ms: nach dem Aufwachen durch Bewegung wartet der Schnellweg bis zu dieser Zeit (ms seit Start) auf eine Taste,
+//   bevor ESPHome startet (0 = wie bisher nur bis ESPHome kommt, ~0,8 s). RTC: bleibt ueber den Tiefschlaf.
+inline volatile uint32_t druck_ms = 0;
+static RTC_DATA_ATTR uint16_t warten_ms = 0;
+inline volatile bool lausch_stopp = false;
+static RTC_DATA_ATTR uint8_t messen = 0;   // Entwickler-Werkzeuge an (remote-dev-tests.yaml setzt es): lauscher starten
+// Uebergabe (2026-12-10, Nutzer: "Bereich nach dem Aufwachen, wo keine Tasten angenommen werden"): nach dem Aufwachen
+// durch Bewegung ohne Taste bleibt der Funk des Schnellwegs an, bis on_boot 251 (vor WLAN 250 / dock_direkt 249) ihn
+// schliesst. Dazwischen sendet nachsenden() eine Taste aus der Weck-Tabelle (esphomeremote-fruehtasten.h).
+inline volatile bool funk_offen = false;
 
 #if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 5, 0)
 static void gesendet_cb(const esp_now_send_info_t *, esp_now_send_status_t st) {
@@ -181,7 +194,7 @@ static int tasten_lesen(uint8_t *ev, int max, uint32_t warten_ms) {
         if (i2c_master_transmit_receive(dev, &r, 1, &e, 1, 50) != ESP_OK) break;
         if ((e & 0x7F) != 0) {
           ev[n++] = e;
-          if (e & 0x80) gedrueckt = true;
+          if (e & 0x80) { gedrueckt = true; if (!druck_ms) druck_ms = (uint32_t) (esp_timer_get_time() / 1000); }
         }
       }
       if (cnt) {
@@ -222,6 +235,20 @@ static bool tabelle(uint8_t taste, std::vector<uint8_t> &blob, size_t &ab, uint8
     i = j;
   }
   return false;
+}
+
+// Nach dem Schnellweg bis on_boot 248: INT-Leitung des Tasten-Chips (GPIO8, LOW = Ereignis) ansehen, nur messen.
+// Erst nach einem HIGH zaehlen (falls der Pin noch im RTC-Modus ist und LOW liest).
+static void lauscher(void *) {
+  gpio_set_direction(GPIO_NUM_8, GPIO_MODE_INPUT);
+  bool hoch = false;
+  for (int i = 0; i < 600 && !lausch_stopp && !druck_ms; i++) {
+    const int l = gpio_get_level(GPIO_NUM_8);
+    if (l) hoch = true;
+    else if (hoch) { druck_ms = (uint32_t) (esp_timer_get_time() / 1000); break; }
+    vTaskDelay(pdMS_TO_TICKS(5));
+  }
+  vTaskDelete(nullptr);
 }
 
 static void task(void *) {
@@ -279,7 +306,11 @@ static void task(void *) {
       f.gesendet = (alle || bericht.pakete > 0) ? 1 : 0;
     }
   }
-  if (funk) funk_aus();
+  if (funk) {
+    if (bewegung && bericht.taste == 0) funk_offen = true;   // Uebergabe: offen lassen (s. funk_offen)
+    else funk_aus();
+  }
+  if (messen && bewegung && !druck_ms) xTaskCreatePinnedToCore(lauscher, "lauscher", 2048, nullptr, 3, nullptr, 0);
   bootzeit_e = (uint32_t) (esp_timer_get_time() / 1000);
   laeuft = false;
   vTaskDelete(nullptr);
@@ -315,8 +346,40 @@ __attribute__((constructor(102))) static void starten() {
 
 // ESPHome: erste Komponente wartet, bis der Schnellweg Funk und I2C freigegeben hat (hoechstens 3,5 s)
 inline void abwarten() {
+  // Experiment warten_ms: nach Bewegung noch auf eine Taste warten (der Task bricht bei einer Taste selbst ab)
+  if (laeuft && bericht.bewegung && warten_ms)
+    while (laeuft && esp_timer_get_time() / 1000 < warten_ms) vTaskDelay(pdMS_TO_TICKS(1));
   stopp = true;
   for (int i = 0; i < 3500 && laeuft; i++) vTaskDelay(pdMS_TO_TICKS(1));
+}
+
+// Uebergabe: Taste aus der Weck-Tabelle ueber den noch offenen Funk senden (nur vor on_boot 251, unter der Sperre von
+// esphomeremote-fruehtasten.h). true = mindestens ein Paket bestaetigt (teilweise = nicht nochmal, s. task()).
+inline bool nachsenden(uint8_t taste) {
+  if (!funk_offen || taste == 0) return false;
+  auto &d = esphome::dock_direkt::g_schnell;
+  std::vector<uint8_t> blob;
+  size_t ab = 0;
+  uint8_t npak = 0;
+  if (!tabelle(taste, blob, ab, npak) || npak == 0) return false;
+  int ok = 0;
+  size_t j = ab;
+  for (uint8_t q = 0; q < npak && j + 15 <= blob.size(); q++) {
+    const uint16_t len = blob[j + 13] | (blob[j + 14] << 8);
+    if (j + 15 + len > blob.size()) break;
+    const uint32_t param = blob[j + 7] | (blob[j + 8] << 8) | (blob[j + 9] << 16) | ((uint32_t) blob[j + 10] << 24);
+    const uint32_t nr = d.nr_frei + d.nr_benutzt;
+    d.nr_benutzt++;
+    if (!senden(&blob[j], blob[j + 6], param, blob[j + 11] | (blob[j + 12] << 8), &blob[j + 15], len, nr)) break;
+    ok++;
+    j += 15 + len;
+  }
+  return ok > 0;
+}
+inline void funk_schliessen() {
+  if (!funk_offen) return;
+  funk_offen = false;
+  funk_aus();
 }
 
 // Fuer das Weckprotokoll nach dem Start
@@ -336,7 +399,7 @@ inline std::string text() {
 // Startzeiten (2026-11-06, Fehlersuche "Aufwachen dauert 3,5 s"): Marken je on_boot-Stufe, am Ende eine Zeile ins
 // Weckprotokoll. ms seit dem Start der Firmware (esp_timer).
 namespace bootzeit {
-inline char buf[200];
+inline char buf[360];
 inline int len = 0;
 inline uint32_t hell_ms = 0;   // Display zum ersten Mal an (ms seit Start)
 inline uint32_t erste = 0;

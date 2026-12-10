@@ -1419,4 +1419,16 @@ export const IRC_CSS = `
 .hwletzte { margin-top: 6px; font-size: 13px; display: flex; align-items: center; gap: 6px; color: var(--secondary-text-color); }
 .hwletzte ha-icon { --mdc-icon-size: 16px; }
 .hwletzte b { color: var(--primary-text-color); }
+
+/* Gewaehlte Taste deutlich (2026-12-08, Nutzer: im Tastenmenue nicht immer zu sehen, welche Taste markiert ist):
+   Remote-Ansicht - kraeftiger Rand in der Akzentfarbe, Leuchten, langsames Pulsieren, Taste etwas heller;
+   Raster-Ansicht - breiter Rand, Leuchten, Taste hebt sich ab */
+.rk.sel .rkf { stroke:var(--acc,#03a9f4); stroke-width:1.5; paint-order:stroke; filter:brightness(1.35) drop-shadow(0 0 1.2px var(--acc,#03a9f4)) drop-shadow(0 0 3px var(--acc,#03a9f4));
+  animation:rkpuls 1.4s ease-in-out infinite; }
+.rk.sel .rks { fill:#fff !important; filter:drop-shadow(0 0 1px #fff); }
+.rk.sel:hover .rkf { filter:brightness(1.6) drop-shadow(0 0 1.2px var(--acc,#03a9f4)) drop-shadow(0 0 3px var(--acc,#03a9f4)); }
+@keyframes rkpuls { 0%,100% { stroke-width:1.5; stroke-opacity:1; } 50% { stroke-width:2.3; stroke-opacity:.75; } }
+.key.sel { border:3px solid var(--acc,#03a9f4); background:color-mix(in srgb, var(--acc,#03a9f4) 28%, #3a3f48);
+  box-shadow:0 0 0 4px color-mix(in srgb, var(--acc,#03a9f4) 35%, transparent), 0 0 18px color-mix(in srgb, var(--acc,#03a9f4) 55%, transparent); transform:translateY(-1px); z-index:1; }
+@media (prefers-reduced-motion: reduce) { .rk.sel .rkf { animation:none; } }
 `;

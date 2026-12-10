@@ -131,6 +131,45 @@ inline void zaehlen(const char *grund) {
 }
 }  // namespace wlan_zaehler
 
+// Funk-Messung (Entwicklermodus, 2026-12-08, Nutzer: Bluetooth oder ESP-NOW zum Dock?). remote-dev-tests.yaml misst nach
+// jedem Start: wann das Dock per ESP-NOW zuerst bestaetigt hat, wann Bluetooth bereit war / zuerst warb / zuerst mit
+// einem Geraet verbunden war (ms seit Start). Mit Schalter "Entwicklung: Funk-Messung" weckt sich die Remote zusaetzlich
+// alle timer_s Sekunden selbst (dunkel), hoechstens 40-mal. RTC_DATA: bleibt ueber den Tiefschlaf, weg nach Reset.
+namespace funkmess {
+struct E { uint8_t grund; uint16_t ack, stack, werb, verb; };   // 0xFFFF = kam nicht
+static const int MAX = 40;
+static RTC_DATA_ATTR uint32_t timer_s = 0;
+static RTC_DATA_ATTR uint32_t timer_wecken = 0;
+static RTC_DATA_ATTR uint32_t n = 0;
+static RTC_DATA_ATTR E e[MAX];
+inline std::string text;   // fuer HA (Dock-Stand "m" und Sensor)
+inline void reset() { n = 0; timer_wecken = 0; text.clear(); }
+inline const char *gname(uint8_t g) { return g == 1 ? "T" : g == 2 ? "K" : g == 3 ? "B" : g == 4 ? "L" : "S"; }
+// Median/Min/Max eines Feldes ueber alle Messungen, die es hatten
+inline std::string stat(const char *name, uint16_t E::*f) {
+  std::vector<uint16_t> v;
+  const int m = (int) std::min<uint32_t>(n, MAX);
+  for (int i = 0; i < m; i++) if (e[i].*f != 0xFFFF) v.push_back(e[i].*f);
+  char b[64];
+  if (v.empty()) { snprintf(b, sizeof(b), "%s -", name); return b; }
+  std::sort(v.begin(), v.end());
+  snprintf(b, sizeof(b), "%s %u (%u-%u, %u/%d)", name, (unsigned) v[v.size() / 2], (unsigned) v.front(), (unsigned) v.back(), (unsigned) v.size(), m);
+  return b;
+}
+inline void merken(const E &x) {
+  e[n % MAX] = x;
+  n++;
+  if (x.grund == 1 && ++timer_wecken >= MAX) timer_s = 0;   // genug: Timer-Wecken aus
+  char b[48];
+  auto z = [](uint16_t v) { return v == 0xFFFF ? std::string("-") : std::to_string(v); };
+  snprintf(b, sizeof(b), " | zuletzt %s %s/%s/%s/%s", gname(x.grund), z(x.ack).c_str(), z(x.stack).c_str(), z(x.werb).c_str(), z(x.verb).c_str());
+  int nt = 0; for (int i = 0; i < (int) std::min<uint32_t>(n, MAX); i++) if (e[i].grund == 1) nt++;
+  text = std::to_string(n) + "x (T" + std::to_string(nt) + "): " + stat("ESP-NOW-ACK", &E::ack) + ", " + stat("BT-Stack", &E::stack) + ", " + stat("BT-Werbung", &E::werb) + ", " +
+         stat("BT-verb.", &E::verb) + b;
+  if (text.size() > 250) text.resize(250);
+}
+}  // namespace funkmess
+
 // Funkweg-Anzeige der Schnelleinstellungen (2026-10-31): Bluetooth-Geraete der Docks aus dem Dock-Stand ("bt",
 // HA zustand.py): Dock -> Plaetze [Name, verbunden]. Index = Platz am Dock. Leer = (noch) nichts bekannt.
 #include <map>

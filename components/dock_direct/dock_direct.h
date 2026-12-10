@@ -118,6 +118,11 @@ class DockDirekt : public Component
   // Remote: Home-Assistant-Aktion ueber das Dock (typ 3). Rueckgabe/Fehlschlag wie senden().
   bool senden_ha(const uint8_t mac[6], const std::string &dienst, const std::vector<std::pair<std::string, std::string>> &daten,
                  std::function<void()> &&fehlschlag);
+  // Remote: fertiges Paket aus der Weck-Tabelle (Typ/param/anzahl/inhalt wie aufgezeichnet) senden (2026-12-10,
+  // Luecke beim Start: Taste waehrend die Belegung noch voll geladen wird). Rueckgabe wie senden().
+  bool senden_roh(const uint8_t mac[6], uint8_t typ, uint32_t param, uint16_t anzahl, const std::vector<uint8_t> &inhalt) {
+    return einreihen_(mac, (Typ) typ, param, anzahl, inhalt, []() {});
+  }
   // Remote: Stand beim Dock anfragen; die Antwort kommt ueber on_zustand
   bool zustand_anfragen(const uint8_t mac[6], const std::string &name, std::function<void()> &&fehlschlag);
   void add_on_zustand(std::function<void(std::string)> &&f) { zustand_cbs_.push_back(std::move(f)); }

@@ -1,5 +1,23 @@
 # What's new · Was ist neu
 
+## 2026.12.10.1 (2026-12-10)
+
+- **Faster after waking up:** keys go to the dock right when you pick up the remote, now also volume and other Home Assistant keys (wake table) – with no gap during start-up: the fast path keeps sending until the normal radio is up, then directly via the dock
+- **Camera popup:** extra value in the progress bar (e.g. print bed temperature, optionally only when done)
+- **Configurator:** the selected key is clearly highlighted
+- **Developer firmware:** radio measurement (ESP-NOW/Bluetooth per wake-up) and start-up timing marks
+- Streamer app 1.30
+
+<details><summary>Deutsch</summary>
+
+- **Schneller nach dem Aufwachen:** Tasten gehen beim Hochheben sofort ans Dock, auch Lautstärke und andere Home-Assistant-Tasten (Weck-Tabelle) – ohne Lücke während des Starts: bis der normale Funk steht, sendet der Schnellweg weiter, danach direkt über das Dock
+- **Kamera-Popup:** Zusatzwert in der Leiste (z. B. Druckbetttemperatur, wahlweise nur wenn fertig)
+- **Konfigurator:** gewählte Taste deutlich hervorgehoben
+- **Entwickler-Firmware:** Funk-Messung (ESP-NOW/Bluetooth je Aufwachen) und Startzeit-Marken
+- Streamer-App 1.30
+
+</details>
+
 ## 2026.12.8.2 (2026-12-08)
 
 - **Countdown widget:** the timer widget also shows sensors with an end time or duration (e.g. a 3D printer): remaining time, "done HH:MM" and a progress bar; "Done" when finished

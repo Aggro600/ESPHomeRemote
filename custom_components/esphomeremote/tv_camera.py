@@ -86,6 +86,31 @@ async def _offer(hass: HomeAssistant, entity_id: str, sdp: str) -> dict:
     return antwort
 
 
+async def _leiste_laden(hass: HomeAssistant) -> None:
+    """Zuletzt gesehene Endzeiten der Leisten-Sensoren aus dem Speicher (einmal nach dem Start): nach einem HA-Neustart
+    steht z. B. die Bambu-Endzeit sofort auf "unknown", und der Recorder zeichnet sie nicht unbedingt auf."""
+    if DOMAIN + "_leiste_zuletzt" in hass.data:
+        return
+    from homeassistant.helpers.storage import Store   # noqa: PLC0415
+    from homeassistant.util import dt as dt_util   # noqa: PLC0415
+    store = hass.data[DOMAIN + "_leiste_store"] = Store(hass, 1, DOMAIN + "_leiste")
+    merk = {}
+    for eid, v in ((await store.async_load()) or {}).items():
+        if ende := dt_util.parse_datetime(str(v.get("ende") or "")):
+            merk[eid] = {"dauer": int(v.get("dauer") or 0), "ende": ende}
+    hass.data.setdefault(DOMAIN + "_leiste_zuletzt", merk)
+
+
+def _leiste_merken(hass: HomeAssistant, eid: str, dauer: int, ende) -> None:
+    merk = hass.data.setdefault(DOMAIN + "_leiste_zuletzt", {})
+    alt = merk.get(eid)
+    merk[eid] = {"dauer": dauer, "ende": ende}
+    store = hass.data.get(DOMAIN + "_leiste_store")
+    # Speichern nur, wenn sich die Endzeit um mehr als eine Minute verschiebt (sie wird alle 30 s abgefragt)
+    if store and (not alt or abs((alt["ende"] - ende).total_seconds()) > 60):
+        store.async_delay_save(lambda: {k: {"dauer": v["dauer"], "ende": v["ende"].isoformat()} for k, v in merk.items()}, 10)
+
+
 def _leiste(hass: HomeAssistant, kamera: str) -> dict:
     """Leiste fuer diese Kamera (Konfigurator: Kamera auf dem Fernseher, je Kamera "Leiste"): Restzeit (s), Dauer (s),
     Anteil 0..1, Endzeit als Text, Lage. {} = keine Leiste. Fertig seit mehr als 2 h: ausgeblendet."""
@@ -111,13 +136,47 @@ def _leiste(hass: HomeAssistant, kamera: str) -> dict:
         laeuft = st.state == "active"
     else:
         c = countdown(hass, st)
+        merk = hass.data.setdefault(DOMAIN + "_leiste_zuletzt", {})
+        if c is not None:
+            _leiste_merken(hass, st.entity_id, c["dauer"], c["ende"])
+        elif st.state in ("unknown", "unavailable", ""):
+            # Nach dem Ende leeren manche Integrationen die Endzeit (Bambu Lab: "unknown"). Dann bis 2 h danach
+            # "Fertig" zeigen (2026-12-09, Nutzer sah die Leiste und die Druckbetttemperatur danach nicht mehr):
+            # Endzeit = zuletzt gesehene, sonst der Zeitpunkt, zu dem der Sensor leer wurde.
+            alt = merk.get(st.entity_id)
+            if alt:
+                c = {"rest": 0, "dauer": alt["dauer"], "ende": min(alt["ende"], st.last_changed), "anteil": 1.0}
         if c is None:
             return {}
         laeuft = c["rest"] > 0
         if not laeuft and (dt_util.utcnow() - c["ende"]).total_seconds() > 7200:
             return {}
-    return {"rest": c["rest"], "dauer": c["dauer"], "anteil": round(c["anteil"], 4), "ende": uhrzeit_text(c["ende"]),
-            "laeuft": laeuft, "pause": st.state == "paused", "lage": cfg.get("leiste_lage") or "bottom"}
+    aus = {"rest": c["rest"], "dauer": c["dauer"], "anteil": round(c["anteil"], 4), "ende": uhrzeit_text(c["ende"]),
+           "laeuft": laeuft, "pause": st.state == "paused", "lage": cfg.get("leiste_lage") or "bottom"}
+    if wert := _leiste_wert(hass, cfg):
+        aus["wert"] = wert
+    return aus
+
+
+def _leiste_wert(hass: HomeAssistant, cfg: dict) -> dict | None:
+    """Zusatzwert neben der Leiste (2026-12-08, z. B. Druckbetttemperatur): {"name", "text", "wann"} oder None.
+    Name = Entitaetsname ohne Geraet (Druckbetttemperatur), Zahlen ohne Nachkommastellen ab 10."""
+    eid = cfg.get("leiste_wert")
+    st = hass.states.get(eid) if eid else None
+    if st is None or st.state in ("unknown", "unavailable", ""):
+        return None
+    from homeassistant.helpers import entity_registry as er   # noqa: PLC0415
+    ein = er.async_get(hass).async_get(eid)
+    name = (ein and (ein.name or ein.original_name)) or st.attributes.get("friendly_name") or eid
+    text = st.state
+    try:
+        z = float(st.state)
+        text = f"{z:.0f}" if abs(z) >= 10 or z == int(z) else f"{z:.1f}".replace(".", ",")
+    except ValueError:
+        pass
+    if einheit := st.attributes.get("unit_of_measurement"):
+        text += ("" if einheit == "%" else " ") + einheit
+    return {"name": str(name)[:30], "text": text[:20], "wann": cfg.get("leiste_wert_wann") or "fertig"}
 
 
 class TvKameraView(HomeAssistantView):
@@ -172,6 +231,7 @@ class TvKameraView(HomeAssistantView):
             return web.Response(body=b.content, content_type=b.content_type or "image/jpeg",
                                 headers={"Cache-Control": "no-store"})
         if art == "leiste":   # Fortschritts-Leiste im Kamerabild (2026-12-08)
+            await _leiste_laden(self.hass)
             return web.json_response(_leiste(self.hass, e), headers={"Cache-Control": "no-store"})
         if art == "hls":
             from homeassistant.components.camera import async_request_stream

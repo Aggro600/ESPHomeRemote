@@ -20,7 +20,25 @@
 #   taste {code, ms}        Hardware-Taste nachstellen: druecken, ms halten, loslassen (ueber die Belegung)
 # =============================================================================
 
+# Messmarken im Boot-Zeitplan (2026-12-09/10, Fehlersuche Startzeit/Tasten-Luecke): P = wann wirklich gedrueckt
+# (Schnellweg bzw. INT-Leitung, schnellweg::lauscher), L = app_main fertig, S = Schnellweg von-bis
+esphome:
+  on_boot:
+    - priority: 248
+      then:
+        - lambda: |-
+            schnellweg::messen = 1;   // ab dem naechsten Aufwachen auch die INT-Leitung beobachten
+            schnellweg::lausch_stopp = true;
+            if (schnellweg::druck_ms) { char b[16]; snprintf(b, sizeof(b), "P%u", (unsigned) schnellweg::druck_ms); bootzeit::mark(b); }
+            { char b[32]; snprintf(b, sizeof(b), "L%u S%u-%u", (unsigned) schnellweg::bootzeit_loop, (unsigned) schnellweg::bootzeit_c, (unsigned) schnellweg::bootzeit_e); bootzeit::mark(b); }
+
 text_sensor:
+  # Funk-Messung (2026-12-08): ESP-NOW-Bestaetigung und Bluetooth-Start je Aufwachen (esphomeremote-wifi.h funkmess)
+  - platform: template
+    id: funkmess_text
+    name: "Funk-Messung"
+    icon: "mdi:timer-outline"
+    entity_category: diagnostic
   - platform: template
     id: mic_test_text
     name: "Mikrofon-Selbsttest"
@@ -365,6 +383,17 @@ button:
 # Dauerhaft online fuer Fernwartung (2026-11-08, Nutzer unterwegs): haelt den Testmodus (kein Tiefschlaf, WLAN an, auch im
 # Dock-Betrieb) ohne das 12-h-Ende aktiv. Mit diesem Schalter abschaltbar; danach endet der Testmodus normal.
 switch:
+  # Funk-Messung (2026-12-08): Remote weckt sich zusaetzlich alle 90 s selbst (dunkel), hoechstens 40-mal, und misst
+  - platform: template
+    id: dev_funkmess
+    name: "Entwicklung: Funk-Messung (Timer-Wecken)"
+    icon: "mdi:timer-sync-outline"
+    entity_category: config
+    lambda: 'return funkmess::timer_s != 0;'
+    turn_on_action:
+      - lambda: 'funkmess::reset(); funkmess::timer_s = 90; ESP_LOGI("funkmess", "Timer-Wecken an (90 s)");'
+    turn_off_action:
+      - lambda: 'funkmess::timer_s = 0; ESP_LOGI("funkmess", "Timer-Wecken aus");'
   - platform: template
     id: dev_dauer_online
     name: "Entwicklung: dauerhaft online"
@@ -378,7 +407,45 @@ switch:
     turn_off_action:
       - lambda: 'ESP_LOGW("test", "Dauerhaft online AUS - Testmodus endet mit seinen 12 h");'
 
+number:
+  # Experiment (2026-12-09): nach Bewegung wartet der Schnellweg bis zu dieser Zeit (ms nach dem Einschalten) auf eine
+  # Taste, bevor ESPHome startet. 0 = wie bisher (~0,8 s). RTC: bleibt ueber den Tiefschlaf, weg nach Neustart.
+  - platform: template
+    id: dev_sw_warten
+    name: "Entwicklung: Schnellweg wartet bis (ms)"
+    icon: "mdi:timer-sand"
+    entity_category: config
+    min_value: 0
+    max_value: 3000
+    step: 100
+    mode: box
+    lambda: 'return (float) schnellweg::warten_ms;'
+    set_action:
+      - lambda: 'schnellweg::warten_ms = (uint16_t) x; ESP_LOGI("schnellweg", "Warten nach Bewegung bis %u ms", (unsigned) schnellweg::warten_ms);'
+
 interval:
+  # Funk-Messung (2026-12-08): einmal je Start, sobald alles da ist oder 12 s vergangen sind
+  - interval: 20ms
+    then:
+      - lambda: |-
+          static bool fertig = false;
+          static uint16_t ack = 0xFFFF;
+          if (fertig) return;
+          const uint32_t jetzt = millis();
+          if (ack == 0xFFFF && id(direkt).ok_ms() != 0) ack = (uint16_t) std::min<uint32_t>(id(direkt).ok_ms(), 65000);
+          using namespace esphome::espidf_ble_keyboard;
+          const bool alles = ack != 0xFFFF && g_mess_werbung_ms && g_mess_verbunden_ms;
+          if (!alles && jetzt < 12000) return;
+          fertig = true;
+          const auto c = esp_sleep_get_wakeup_cause();
+          uint8_t g = 0;   // 0 Start, 1 Timer, 2 Taste, 3 Bewegung, 4 Ladekabel
+          if (c == ESP_SLEEP_WAKEUP_TIMER) g = 1;
+          else if (c == ESP_SLEEP_WAKEUP_EXT1) { const uint32_t st = id(weck_pins); g = (st & (1u << 8)) ? 2 : (st & (1u << 1)) ? 4 : 3; }
+          auto ms = [](uint32_t v) { return v ? (uint16_t) std::min<uint32_t>(v, 65000) : (uint16_t) 0xFFFF; };
+          funkmess::E x{g, ack, ms(g_mess_stack_ms), ms(g_mess_werbung_ms), ms(g_mess_verbunden_ms)};
+          funkmess::merken(x);
+          ESP_LOGI("funkmess", "%s", funkmess::text.c_str());
+          id(funkmess_text).publish_state(funkmess::text);
   # WLAN-Einschaltungen je Grund (2026-12-08, Nutzer: wie oft springen Notanker, Uhrzeit usw. an?). Zaehlt jeden Wechsel
   # WLAN aus -> an und nimmt den Grund, der gerade gilt: laufendes Fenster (Notanker, Uhrzeit, Update, Konfigurator,
   # von Hand, Dauer, Wartung), sonst WLAN-Bedarf (Dock nicht erreicht, Sprache, Konfiguration ...), sonst Aufwachen.

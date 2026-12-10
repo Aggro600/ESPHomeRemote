@@ -344,6 +344,12 @@ class Funktionen:
                     if re.fullmatch(r"(timer|sensor)\.[a-z0-9_]{1,100}", le):
                         k["kameras"][e]["leiste"] = le
                         k["kameras"][e]["leiste_lage"] = "top" if v.get("leiste_lage") == "top" else "bottom"
+                        # Zusatzwert neben der Leiste (2026-12-08, Nutzer: Druckbetttemperatur, wenn der Druck fertig ist):
+                        # beliebiger Sensor, nur nach dem Ende ("fertig", Standard) oder immer
+                        zw = str(v.get("leiste_wert") or "").strip()
+                        if re.fullmatch(r"sensor\.[a-z0-9_]{1,100}", zw):
+                            k["kameras"][e]["leiste_wert"] = zw
+                            k["kameras"][e]["leiste_wert_wann"] = "immer" if v.get("leiste_wert_wann") == "immer" else "fertig"
 
     @callback
     def _kamera_zustand(self) -> None:

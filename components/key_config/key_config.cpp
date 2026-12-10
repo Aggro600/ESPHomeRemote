@@ -105,8 +105,10 @@ void TastenKonfig::weck_tabelle_speichern(int akt, bool erlaubt) {
     for (int k = 1; k < 110 && n < 60; k++) {
       if (modus_taste(k)) continue;
       JsonObjectConst kc = taste_cfg_(akt, k);
-      if (kc.isNull() || hat_(kc, DOPPELT) || hat_(kc, LANG) || (kc["repeat"] | 0) > 0) continue;
-      if (!frueh_geeignet_(steps_(kc, KURZ), slot) || !nur_dock_ir_(steps_(kc, KURZ))) continue;
+      // 2026-12-09: auch Tasten mit Wiederholen (Lautstaerke) und HA-Aufrufe ueber das Dock - der Schnellweg sendet jedes
+      // aufgezeichnete Paket (Typ egal), das Dock reicht HA-Aufrufe weiter
+      if (kc.isNull() || hat_(kc, DOPPELT) || hat_(kc, LANG)) continue;
+      if (!frueh_geeignet_(steps_(kc, KURZ), slot, true) || !nur_dock_ir_(steps_(kc, KURZ))) continue;
       auf.clear();
       direkt_->set_aufnahme(&auf);
       frueh_slot_ = slot;
@@ -160,6 +162,42 @@ void TastenKonfig::weck_tabelle_speichern(int akt, bool erlaubt) {
   ESP_LOGI(TAG, "Weck-Tabelle gespeichert: Aktivitaet %d, %d Tasten, %u Byte%s", akt, n, (unsigned) t.size(),
            e == ESP_OK ? "" : " - FEHLER");
 #endif
+}
+
+bool TastenKonfig::weck_tabelle_senden(uint8_t taste) {
+#ifdef TK_USE_DIREKT
+  if (direkt_ == nullptr || taste == 0) return false;
+  std::string t;
+  if (!lesen_("wtab", t) || t.size() < 3 || (uint8_t) t[0] != 1) return false;
+  const uint8_t *b = (const uint8_t *) t.data();
+  const uint32_t t0 = millis();
+  size_t i = 3;
+  for (int k = 0; k < b[2] && i + 2 <= t.size(); k++) {
+    const uint8_t code = b[i], np = b[i + 1];
+    size_t j = i + 2;
+    if (code != taste) {
+      for (int q = 0; q < np && j + 15 <= t.size(); q++) j += 15 + (b[j + 13] | (b[j + 14] << 8));
+      i = j;
+      continue;
+    }
+    int n = 0;
+    direkt_->set_frueh(true);
+    for (int q = 0; q < np && j + 15 <= t.size(); q++) {
+      const uint16_t len = b[j + 13] | (b[j + 14] << 8);
+      if (j + 15 + len > t.size()) break;
+      const uint32_t param = b[j + 7] | (b[j + 8] << 8) | (b[j + 9] << 16) | ((uint32_t) b[j + 10] << 24);
+      const uint16_t anzahl = b[j + 11] | (b[j + 12] << 8);
+      std::vector<uint8_t> inhalt(b + j + 15, b + j + 15 + len);
+      if (direkt_->senden_roh(b + j, b[j + 6], param, anzahl, inhalt)) n++;
+      j += 15 + len;
+    }
+    if (n > 0) direkt_->pumpen(600);
+    direkt_->set_frueh(false);
+    ESP_LOGI(TAG, "Weck-Taste %u aus der Weck-Tabelle gesendet (%d Paket(e), %u ms)", taste, n, (unsigned) (millis() - t0));
+    return n > 0;
+  }
+#endif
+  return false;
 }
 
 void TastenKonfig::voll_laden() {
@@ -310,10 +348,12 @@ bool TastenKonfig::anwenden_(const char *daten, size_t len, const std::string &h
   // IP-Adressen der Docks ("dip", 2026-10-23): Heimnetz als zweiter Weg, wenn Funk (ESP-NOW) nicht durchkommt -
   // Remote und Dock an verschiedenen Zugangspunkten/Kanaelen (dock_direkt::ip_setzen)
   if (direkt_ != nullptr) {
+    if (direkt_sperren) direkt_sperren(true);   // 2026-12-10: weck_tabelle_senden kann gleichzeitig laufen
     for (JsonPairConst kv : (*doc_)["dip"].as<JsonObjectConst>()) {
       uint8_t mac[6];
       if (dock_direkt::DockDirekt::mac_lesen((*doc_)["dmac"][kv.key().c_str()] | "", mac)) direkt_->ip_setzen(mac, kv.value() | "");
     }
+    if (direkt_sperren) direkt_sperren(false);
   }
 #endif
   // Bluetooth-Proxys aus dem Konfigurator ("bt": {"proxies": ["AA:BB:..", ..]}) als HA-Link-Partner annehmen -
@@ -623,7 +663,8 @@ void TastenKonfig::loop() {
 void TastenKonfig::ha_aufruf(const std::string &svc, std::map<std::string, std::string> d) {
 #ifdef TK_USE_DIREKT
   const int modus = ha_dock_modus ? ha_dock_modus() : 0;
-  if (direkt_ != nullptr && doc_ != nullptr && (modus == 2 || (modus == 1 && !api_ok_()))) {
+  // Weck-Tabelle (aufnahme_): immer den Dock-Weg aufzeichnen, auch wenn gerade WLAN/HA steht - beim Aufwachen gibt es das nicht
+  if (direkt_ != nullptr && doc_ != nullptr && (modus == 2 || (modus == 1 && (!api_ok_() || aufnahme_)))) {
     std::vector<std::string> macs = dock_macs();   // zuletzt erreichtes, dann laut HA online, dann der Rest
     if (!macs.empty()) { ha_ueber_dock_(svc, std::move(d), std::move(macs), 0); return; }
   }
@@ -939,7 +980,7 @@ bool TastenKonfig::nur_dock_ir_(JsonArrayConst steps) const {
 }
 
 // ---- Weck-Taste beim Start (2026-10-23)
-bool TastenKonfig::frueh_geeignet_(JsonArrayConst steps, int slot) const {
+bool TastenKonfig::frueh_geeignet_(JsonArrayConst steps, int slot, bool ha_ok) const {
   if (steps.isNull() || steps.size() == 0) return false;
   bool dock = false;
   const int weg_std = bt_weg_modus ? bt_weg_modus() : 0;
@@ -961,8 +1002,13 @@ bool TastenKonfig::frueh_geeignet_(JsonArrayConst steps, int slot) const {
     } else if (!strcmp(t, "rf")) {
       for (const auto &x : docks_(s)) if (ist_blaster(x)) return false;
       dock = true;
+    } else if (ha_ok && !strcmp(t, "ha")) {
+      // HA-Aufruf beim Start (2026-12-09, Nutzer: "Lauter" nach dem Hochheben kam erst nach gut 3 s): geht ueber das Dock
+      // (ha_aufruf -> ha_ueber_dock_), wenn "HA-Befehle ueber das Dock" an ist - ohne eigene HA-Verbindung beim Start
+      if ((ha_dock_modus ? ha_dock_modus() : 0) == 0 || dock_macs().empty()) return false;
+      dock = true;
     } else {
-      return false;   // HA, Funktionen der Remote, Warten, Folgemodus: normal nach dem Start
+      return false;   // Funktionen der Remote, Warten, Folgemodus (und HA in der Weck-Tabelle): normal nach dem Start
     }
   }
   return dock;
@@ -972,9 +1018,11 @@ bool TastenKonfig::weck_frueh(int taste, int aktivitaet, bool dunkel) {
 #ifdef TK_USE_DIREKT
   if (!aktiv() || direkt_ == nullptr || taste < 0 || taste >= 110) return false;
   JsonObjectConst kc = taste_cfg_(aktivitaet, taste);
-  if (kc.isNull() || hat_(kc, DOPPELT) || hat_(kc, LANG) || (kc["repeat"] | 0) > 0) return false;
+  // Wiederholen beim Halten (Lautstaerke, 2026-12-09): der erste Druck geht schon beim Start, Halten wiederholt erst
+  // danach nicht mehr - wie bisher geht die Taste sonst erst nach dem ganzen Start einmal raus
+  if (kc.isNull() || hat_(kc, DOPPELT) || hat_(kc, LANG)) return false;
   const int slot = aktivitaet_slot(aktivitaet);
-  if (!frueh_geeignet_(steps_(kc, KURZ), slot)) {
+  if (!frueh_geeignet_(steps_(kc, KURZ), slot, true)) {
     ESP_LOGI(TAG, "Weck-Taste %d: nicht ueber das Dock belegt - normal nach dem Start", taste);
     return false;
   }
