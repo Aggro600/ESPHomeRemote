@@ -103,7 +103,7 @@ export const TEILE = {
   mikro_symbol: { name: "Mikrofon-Symbol", teile: ["remote_taste_mikro_symbol"], farbe: "symbole", wie: "symbole" },
   // Vier Farbtasten (2026-11-06): einheitlich in einer Farbe oder wie gedruckt in Rot/Gruen/Gelb/Blau ("original")
   farbtasten: { name: "Farbtasten", teile: ["remote_taste_rot", "remote_taste_gruen", "remote_taste_gelb", "remote_taste_blau"], farbe: "original",
-    original: { remote_taste_rot: "30201", remote_taste_gruen: "30502", remote_taste_gelb: "30404", remote_taste_blau: "30603" } },
+    original: { remote_taste_rot: "30201", remote_taste_gruen: "30502", remote_taste_gelb: "30404", remote_taste_blau: "30604" } },
   aus: { name: "Ein/Aus-Taste", teile: ["remote_taste_aus"], farbe: "30201" },
   aus_symbol: { name: "Ein/Aus-Symbol", teile: ["remote_taste_aus_symbol"], farbe: "symbole", wie: "symbole" },   // wie die Symbole oder eigene Farbe (2026-12-08)
   dock: { name: "Dock", teile: ["dock_schale", "dock_boden", "dock_taste"], farbe: "35101", fuzzy: true },   // Boden und Dock-Taste in Dockfarbe (2026-12-08)
