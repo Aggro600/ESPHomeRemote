@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { szeneBauen } from "./scene.js";
 import { t, SPRACHE, spracheWaehlen, seiteUebersetzen, EN_LISTE } from "./i18n.js";
-import { modelleLaden, explosionSetzen, TEILE, PALETTE, STANDARD, farbeSetzen, fuzzySetzen } from "./models.js";
+import { modelleLaden, explosionSetzen, TEILE, STANDARD, LINIEN, FILAMENT, filamentHex, farbeSetzen, fuzzySetzen } from "./models.js";
 import { Display, schriftenLaden } from "./display.js";
 import { Docking } from "./docking.js";
 import { Kamera } from "./camera.js";
@@ -78,32 +78,56 @@ async function start() {
   schalter("drehen", (an) => (controls.autoRotate = an));
   schalter("punkte", (an) => $("hotspots").classList.toggle("aus", !an));
 
-  // Farben je Teil: Palette + freie Farbe, Fuzzy Skin fuer Rueckseite, Frontcover und Dock. Gemerkt im Browser.
-  const farbStand = (() => { try { return JSON.parse(localStorage.getItem("showcase_farben") || "{}"); } catch { return {}; } })();
-  const merken = () => { try { localStorage.setItem("showcase_farben", JSON.stringify(farbStand)); } catch { /* egal */ } };
+  // Farben je Teil (2026-12-11): nur Bambu-Lab-Filamente (PLA/PETG) - erst Material, dann Linie (Basic, Matte, Silk+ ...),
+  // dann eine Farbe, die es in dieser Linie im Shop gibt. Fuzzy Skin fuer Rueckseite, Frontcover und Dock. Gemerkt im Browser.
+  const SPEICHER = "showcase_filamente";
+  const farbStand = (() => { try { return JSON.parse(localStorage.getItem(SPEICHER) || "{}"); } catch { return {}; } })();
+  const merken = () => { try { localStorage.setItem(SPEICHER, JSON.stringify(farbStand)); } catch { /* egal */ } };
   const tafel = $("farbTafel");
   const tx = t;   // in der Tafel heisst das Teil t
+  const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const MATERIALIEN = [...new Set(LINIEN.map((l) => l.material))];
+  const linieVon = (id) => LINIEN.find((l) => l.id === id) || LINIEN[0];
+  const kurz = (l) => l.name.replace(/^(PLA|PETG)\s*/, "") || l.name;
+  const spule = (code) => { const f = FILAMENT[code]; return f ? `${f.linie.name} ${f.name}` : ""; };
+  const ansicht = {};   // je Teil: gerade gezeigte Linie (auch wenn "4 Farben" oder "Wie ..." gewaehlt ist)
   tafel.innerHTML = Object.entries(TEILE).map(([k, t]) => `<div class="farbteil" data-teil="${k}">
       <div class="farbkopf"><span>${tx(t.name)}</span>
         ${t.fuzzy ? `<button class="pille klein" data-fuzzy="${k}" aria-pressed="false" title="${tx("Strukturierte Oberfläche wie mit der Slicer-Option Fuzzy Skin (nur Außenwände)")}">${tx("Fuzzy Skin")}</button>` : ""}
-        ${t.original ? `<button class="pille klein" data-teil="${k}" data-hex="original" aria-pressed="false" title="${tx("Wie gedruckt: Rot, Grün, Gelb, Blau")}">${tx("4 Farben")}</button>` : ""}
-        ${t.wie ? `<button class="pille klein" data-teil="${k}" data-hex="${t.wie}" aria-pressed="false" title="${tx("Gleiche Farbe wie")} ${tx(TEILE[t.wie].name)}">${tx("Wie")} ${tx(TEILE[t.wie].name)}</button>` : ""}
-        <input class="hexfeld" data-hexfeld="${k}" maxlength="7" spellcheck="false" autocomplete="off" placeholder="#RRGGBB" aria-label="${tx("Farbcode")} ${tx(t.name)}" title="${tx("Farbcode aus der Bestellliste eingeben, z. B. 2B4791")}">
-        <label class="frei" title="${tx("Eigene Farbe – gilt für alle")} ${t.teile.length > 1 ? t.teile.length + " " + tx("Tasten") : tx("Teile")}"><input type="color" data-frei="${k}" value="${t.farbe.startsWith("#") ? t.farbe : "#101114"}"></label></div>
-      <div class="farben">${PALETTE.map(([n, h]) => `<button class="farbe" data-teil="${k}" data-hex="${h}" aria-label="${tx(n)}" title="${tx(n)}" style="--f:${h}"></button>`).join("")}</div>
+        ${t.original ? `<button class="pille klein" data-teil="${k}" data-wert="original" aria-pressed="false" title="${tx("Wie gedruckt: Rot, Grün, Gelb, Blau")}">${tx("4 Farben")}</button>` : ""}
+        ${t.wie ? `<button class="pille klein" data-teil="${k}" data-wert="${t.wie}" aria-pressed="false" title="${tx("Gleiche Farbe wie")} ${tx(TEILE[t.wie].name)}">${tx("Wie")} ${tx(TEILE[t.wie].name)}</button>` : ""}</div>
+      <div class="filawahl">
+        <div class="segment" role="group" aria-label="${tx("Material")}">${MATERIALIEN.map((m) => `<button data-material="${m}" data-fteil="${k}" aria-pressed="false">${m}</button>`).join("")}</div>
+        <select class="linienwahl" data-linie="${k}" aria-label="${tx("Filament")} ${tx(t.name)}"></select>
+      </div>
+      <div class="farben" data-farben="${k}"></div>
+      <div class="filaname" data-filaname="${k}"></div>
     </div>`).join("");
-  const farbe = (k, hex) => {
-    farbeSetzen(teile, k, hex);
-    (farbStand[k] ||= {}).farbe = hex;
-    tafel.querySelectorAll(`[data-teil="${k}"][data-hex]`).forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.hex.toLowerCase() === hex.toLowerCase())));
-    const feld = tafel.querySelector(`[data-hexfeld="${k}"]`);
-    if (feld && document.activeElement !== feld) { feld.value = hex.startsWith("#") ? hex.toUpperCase() : ""; feld.classList.remove("falsch"); }
-    if (hex.startsWith("#")) {
-      tafel.querySelector(`[data-frei="${k}"]`).value = hex;
-      tafel.querySelector(`.farbteil[data-teil="${k}"] .frei`).style.setProperty("--f", hex);
-    }
+  const wertVon = (k) => farbStand[k]?.farbe || STANDARD[k]?.farbe || TEILE[k].farbe;
+  // Auswahl eines Teils zeichnen: Material-Knoepfe, Linien der Auswahlliste, Farbpunkte der Linie
+  const zeichnen = (k) => {
+    const l = linieVon(ansicht[k]), wert = wertVon(k);
+    const box = tafel.querySelector(`.farbteil[data-teil="${k}"]`);
+    box.querySelectorAll("[data-material]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.material === l.material)));
+    const sel = box.querySelector("select");
+    sel.innerHTML = LINIEN.filter((x) => x.material === l.material).map((x) => `<option value="${x.id}">${esc(kurz(x))} (${x.farben.length})</option>`).join("");
+    sel.value = l.id;
+    box.querySelector("[data-farben]").innerHTML = l.farben.map(([code, name]) =>
+      `<button class="farbe ${l.oberflaeche}" data-teil="${k}" data-wert="${code}" aria-pressed="${code === wert}" aria-label="${esc(name)}" title="${esc(name)} (${code})" style="--f:${filamentHex(code)}"></button>`).join("");
+    box.querySelectorAll(".farbkopf [data-wert]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.wert === wert)));
+    const f = FILAMENT[wert];
+    box.querySelector("[data-filaname]").textContent = f ? `${f.linie.name} · ${f.name} (${f.code})`
+      : wert === "original" ? `${tx("4 Farben")}: ${Object.values(TEILE[k].original).map((c) => FILAMENT[c]?.name).join(", ")} (PLA Basic)`
+      : TEILE[k].wie && wert === TEILE[k].wie ? `${tx("Wie")} ${tx(TEILE[TEILE[k].wie].name)}` : "";
+  };
+  const farbe = (k, wert) => {
+    farbeSetzen(teile, k, wert);
+    (farbStand[k] ||= {}).farbe = wert;
+    if (FILAMENT[wert]) ansicht[k] = FILAMENT[wert].linie.id;
+    ansicht[k] ||= (FILAMENT[TEILE[k].farbe] || FILAMENT[STANDARD[k]?.farbe] || { linie: LINIEN[0] }).linie.id;
+    zeichnen(k);
     // Teile, die "wie" dieses Teil eingefaerbt sind (Mikrofon-Symbol wie die Symbole), folgen
-    for (const [k2, t2] of Object.entries(TEILE)) if (t2.wie === k && (farbStand[k2]?.farbe || t2.farbe) === k) farbeSetzen(teile, k2, k);
+    for (const [k2, t2] of Object.entries(TEILE)) if (t2.wie === k && wertVon(k2) === k) farbeSetzen(teile, k2, k);
   };
   const fuzzy = (k, an) => {
     fuzzySetzen(teile, k, an);
@@ -113,85 +137,72 @@ async function start() {
   tafel.addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (!b) return;
-    if (b.dataset.hex) farbe(b.dataset.teil, b.dataset.hex);
-    else if (b.dataset.fuzzy) fuzzy(b.dataset.fuzzy, b.getAttribute("aria-pressed") !== "true");
-    merken();
-  });
-  tafel.addEventListener("input", (e) => { if (e.target.dataset.frei) { farbe(e.target.dataset.frei, e.target.value); merken(); } });
-  // Farbcode tippen/einfuegen (2026-12-10): mit oder ohne #, 6 oder 3 Stellen - gilt sofort, sobald er vollstaendig ist
-  const hexLesen = (s) => {
-    const m = String(s).trim().match(/^#?([0-9a-f]{6}|[0-9a-f]{3})$/i);
-    if (!m) return null;
-    const h = m[1].length === 3 ? m[1].replace(/./g, "$&$&") : m[1];
-    return "#" + h.toLowerCase();
-  };
-  tafel.addEventListener("input", (e) => {
-    const k = e.target.dataset.hexfeld;
-    if (!k) return;
-    const roh = e.target.value.trim(), hex = hexLesen(roh);
-    e.target.classList.toggle("falsch", !!roh && !hex && roh.replace("#", "").length >= 6);
-    if (hex && roh.replace("#", "").length === 6) { farbe(k, hex); merken(); }
+    if (b.dataset.wert) { farbe(b.dataset.teil, b.dataset.wert); merken(); }
+    else if (b.dataset.fuzzy) { fuzzy(b.dataset.fuzzy, b.getAttribute("aria-pressed") !== "true"); merken(); }
+    else if (b.dataset.material) {   // anderes Material: dessen erste Linie zeigen (die Farbe bleibt, bis eine neue gewaehlt ist)
+      const k = b.dataset.fteil;
+      if (linieVon(ansicht[k]).material !== b.dataset.material) { ansicht[k] = LINIEN.find((l) => l.material === b.dataset.material).id; zeichnen(k); }
+    }
   });
   tafel.addEventListener("change", (e) => {
-    const k = e.target.dataset.hexfeld;
+    const k = e.target.dataset.linie;
     if (!k) return;
-    const hex = hexLesen(e.target.value);
-    if (hex) { farbe(k, hex); merken(); e.target.value = hex.toUpperCase(); e.target.classList.remove("falsch"); }
-    else e.target.classList.toggle("falsch", !!e.target.value.trim());
+    ansicht[k] = e.target.value;
+    zeichnen(k);
   });
-  tafel.addEventListener("keydown", (e) => { if (e.target.dataset.hexfeld && e.key === "Enter") e.target.blur(); });
+  // Gemerkte Auswahl aus einer aelteren Fassung (Hex-Farben) gilt nicht mehr: dann die Standardeinstellung
+  for (const k of Object.keys(farbStand)) {
+    const w = farbStand[k]?.farbe;
+    if (!TEILE[k] || (w && !FILAMENT[w] && w !== "original" && w !== TEILE[k].wie)) delete farbStand[k];
+  }
   // Erster Besuch (nichts gemerkt): die Standardeinstellung; "wie"-Teile zuletzt, damit sie die richtige Farbe uebernehmen
-  for (const k of Object.keys(TEILE).sort((a, b) => (TEILE[a].wie ? 1 : 0) - (TEILE[b].wie ? 1 : 0))) {
-    const t = TEILE[k];
-    farbe(k, farbStand[k]?.farbe || STANDARD[k]?.farbe || t.farbe);
-    if (t.fuzzy) fuzzy(k, farbStand[k]?.fuzzy ?? !!STANDARD[k]?.fuzzy);
+  const reihe = Object.keys(TEILE).sort((a, b) => (TEILE[a].wie ? 1 : 0) - (TEILE[b].wie ? 1 : 0));
+  for (const k of reihe) {
+    farbe(k, wertVon(k));
+    if (TEILE[k].fuzzy) fuzzy(k, farbStand[k]?.fuzzy ?? !!STANDARD[k]?.fuzzy);
   }
 
-  // Farbliste (2026-12-08, Nutzer: "wie eine kleine Bestell- oder Auftragsliste" zum Kopieren)
-  const ORIGINAL_NAMEN = { remote_taste_rot: t("Rot"), remote_taste_gruen: t("Grün"), remote_taste_gelb: t("Gelb"), remote_taste_blau: t("Blau") };
-  const farbName = (hex, standard = false) => {   // Palettenname, sonst naechste Palettenfarbe mit "≈" bzw. "Eigene Farbe"
-    const h = hex.toLowerCase(), p = PALETTE.find(([, x]) => x.toLowerCase() === h);
-    if (p) return t(p[0]);
-    const rgb = (x) => [1, 3, 5].map((i) => parseInt(x.slice(i, i + 2), 16));
-    const [r, g, b] = rgb(h);
-    let best = null, d0 = Infinity;
-    for (const [n, x] of PALETTE) { const [r2, g2, b2] = rgb(x); const d = Math.hypot(r - r2, g - g2, b - b2); if (d < d0) { d0 = d; best = n; } }
-    return d0 < 28 || standard ? t(best) : t("Eigene Farbe");   // Standardfarbe eines Teils: immer der naechste Name
-  };
+  // Bestellliste (2026-12-08, Nutzer: "wie eine kleine Bestell- oder Auftragsliste" zum Kopieren); seit 2026-12-11 mit
+  // Bambu-Spulen (Linie, Farbname, Farbcode) und einer Zusammenfassung, welche Spulen gebraucht werden
   const tt = t;   // in eintraege() heisst das Teil t
   const GRUPPEN = [[t("Fernbedienung"), ["rueckseite", "front", "tasten", "symbole", "mikro_symbol", "farbtasten", "aus", "aus_symbol"]], [t("Dockingstation"), ["dock"]]];
   const eintraege = () => GRUPPEN.map(([g, ks]) => [g, ks.filter((k) => TEILE[k]).map((k) => {
-    const t = TEILE[k], f = farbStand[k]?.farbe || t.farbe;
-    let text, punkte;
+    const t = TEILE[k], f = wertVon(k);
+    let text, codes;
     if (f === "original" && t.original) {
-      punkte = Object.values(t.original);
-      text = tt("4 Farben") + " (" + t.teile.map((n) => ORIGINAL_NAMEN[n] || n).join(", ") + ")";   // wie der Knopf "4 Farben"
+      codes = Object.values(t.original);
+      text = tt("4 Farben") + " (" + codes.map(spule).join(", ") + ")";   // wie der Knopf "4 Farben"
     } else if (t.wie && f === t.wie) {
-      const g2 = farbStand[t.wie]?.farbe || TEILE[t.wie].farbe;
-      punkte = [g2];
-      text = `${tt("Wie")} ${tt(TEILE[t.wie].name)} (${farbName(g2)})`;
-    } else { punkte = [f]; text = farbName(f, f === t.farbe); }
-    const hex = punkte.length === 1 ? punkte[0].toUpperCase() : "";
-    return { name: tt(t.name), text, hex, punkte, fuzzy: !!(t.fuzzy && farbStand[k]?.fuzzy) };
+      codes = [wertVon(t.wie)];
+      text = `${tt("Wie")} ${tt(TEILE[t.wie].name)} (${spule(codes[0])})`;
+    } else { codes = [f]; text = spule(f); }
+    const code = codes.length === 1 && !(t.wie && f === t.wie) ? codes[0] : "";
+    return { name: tt(t.name), text, code, codes, fuzzy: !!(t.fuzzy && farbStand[k]?.fuzzy) };
   })]);
+  const spulen = () => [...new Set(eintraege().flatMap(([, es]) => es.flatMap((e) => e.codes)))].filter((c) => FILAMENT[c]);
   const datum = () => new Date().toLocaleDateString(SPRACHE === "en" ? "en-US" : "de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
   const listeText = () => {
     const z = [`OpenRemote Rev6 + Dock – ${t("Farbauswahl")} (${datum()})`, ""];
     for (const [g, es] of eintraege()) {
       z.push(g);
-      for (const e of es) z.push(`  • ${(e.name + ":").padEnd(20)} ${e.text}${e.hex ? " " + e.hex : ""}${e.fuzzy ? ", " + t("Fuzzy Skin") : ""}`);
+      for (const e of es) z.push(`  • ${(e.name + ":").padEnd(20)} ${e.text}${e.code ? ` (${e.code})` : ""}${e.fuzzy ? ", " + t("Fuzzy Skin") : ""}`);
       z.push("");
     }
+    z.push(t("Benötigte Spulen (Bambu Lab)"));
+    for (const c of spulen()) z.push(`  – ${spule(c)} (${c})`);
+    z.push("");
     z.push(`${t("Zusammengestellt im 3D-Showcase:")} ${location.origin}${location.pathname}`);
     return z.join("\n");
   };
-  const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   const liste = $("liste"), kopieren = $("listeKopieren");
+  const punkt = (c) => `<i class="liste-punkt" style="--f:${esc(filamentHex(c) || "#000")}"></i>`;
   const listeZeigen = () => {
     $("listeDatum").textContent = `${t("Farbauswahl vom")} ${datum()}`;
     $("listeInhalt").innerHTML = eintraege().map(([g, es]) => `<div class="liste-gruppe">${esc(g)}</div>` + es.map((e) =>
       `<div class="liste-zeile"><span>${esc(e.name)}</span><span class="liste-wert"><span>${esc(e.text)}${e.fuzzy ? `<span class="liste-fuzzy">${t("Fuzzy Skin")}</span>` : ""}` +
-      `${e.hex ? `<small>${esc(e.hex)}</small>` : ""}</span><span class="liste-punkte">${e.punkte.map((h) => `<i class="liste-punkt" style="--f:${esc(h)}"></i>`).join("")}</span></span></div>`).join("")).join("");
+      `${e.code ? `<small>${esc(e.code)}</small>` : ""}</span><span class="liste-punkte">${e.codes.map(punkt).join("")}</span></span></div>`).join("")).join("") +
+      `<div class="liste-gruppe">${t("Benötigte Spulen (Bambu Lab)")}</div>` + spulen().map((c) =>
+      `<div class="liste-zeile"><span>${esc(FILAMENT[c].linie.name)}</span><span class="liste-wert"><span>${esc(FILAMENT[c].name)}<small>${c}</small></span><span class="liste-punkte">${punkt(c)}</span></span></div>`).join("");
     const ta = $("listeText");
     ta.value = listeText();
     ta.rows = Math.min(18, ta.value.split("\n").length);
@@ -201,7 +212,6 @@ async function start() {
   $("listeKnopf").onclick = listeZeigen;
   // Standardeinstellung laden (2026-12-08): erst die Grundteile, dann die "wie"-Teile, damit sie die neue Farbe uebernehmen
   $("standardKnopf").onclick = () => {
-    const reihe = Object.keys(TEILE).sort((a, b) => (TEILE[a].wie ? 1 : 0) - (TEILE[b].wie ? 1 : 0));
     for (const k of reihe) {
       const st = STANDARD[k] || {};
       farbe(k, st.farbe || TEILE[k].farbe);
@@ -211,7 +221,7 @@ async function start() {
   };
   $("listeZu").onclick = $("listeSchliessen").onclick = () => liste.close();
   liste.addEventListener("click", (e) => { if (e.target === liste) liste.close(); });   // Klick neben die Karte
-  $("listeText").addEventListener("focus", (e) => e.target.select());   // ein Klick markiert alles   // Klick neben die Karte
+  $("listeText").addEventListener("focus", (e) => e.target.select());   // ein Klick markiert alles
   kopieren.onclick = async () => {
     const t = listeText();
     let ok = false;
@@ -228,7 +238,8 @@ async function start() {
   };
 
   // Bestellliste einfuegen (2026-12-10, Nutzer: "Text einfuegen und du stellst genau diese Farbe ein"): liest die Zeilen
-  // "• Teil: Farbname #RRGGBB, Fuzzy Skin" der Liste oben - deutsch oder englisch, egal in welcher Sprache die Seite steht
+  // "• Teil: PLA Matte Charcoal (11101), Fuzzy Skin" der Liste oben - deutsch oder englisch. Massgeblich ist der
+  // Bambu-Farbcode; aeltere Listen mit #RRGGBB werden erkannt, wenn der Wert genau einer Spule entspricht.
   const norm = (s) => String(s).toLowerCase().replace(/[^a-z0-9äöüß]+/g, "");
   const beide = (de) => [de, EN_LISTE[de] ?? de].map(norm);   // deutscher und englischer Text
   const listeLesen = (text) => {
@@ -238,13 +249,14 @@ async function start() {
       if (!m) continue;
       const name = norm(m[1]), wert = m[2].trim();
       const k = Object.keys(TEILE).find((x) => beide(TEILE[x].name).includes(name));
-      if (!k) { if (/#?[0-9a-f]{6}\b/i.test(wert)) fremd.push(m[1].trim()); continue; }
+      if (!k) { if (/\b\d{5}\b|#[0-9a-f]{6}\b/i.test(wert)) fremd.push(m[1].trim()); continue; }
       const T = TEILE[k], w = norm(wert), e = { fuzzy: /fuzzy\s*skin/i.test(wert) };
-      const hex = (wert.match(/#?\b([0-9a-f]{6})\b/i) || [])[1];
+      const codes = (wert.match(/\b\d{5}\b/g) || []).filter((c) => FILAMENT[c]);
+      const hex = (wert.match(/#([0-9a-f]{6})\b/i) || [])[1];
       if (T.original && beide("4 Farben").some((x) => w.startsWith(x))) e.farbe = "original";
       else if (T.wie && beide("Wie").some((x) => beide(TEILE[T.wie].name).some((n) => w.startsWith(x + n)))) e.farbe = T.wie;
-      else if (hex) e.farbe = "#" + hex.toLowerCase();
-      else { const p = PALETTE.find(([n]) => beide(n).some((x) => w.startsWith(x))); if (p) e.farbe = p[1]; }
+      else if (codes.length) e.farbe = codes[codes.length - 1];
+      else if (hex) e.farbe = Object.keys(FILAMENT).find((c) => FILAMENT[c].hex === "#" + hex.toLowerCase());
       if (!e.farbe) { fremd.push(m[1].trim()); continue; }
       neu[k] = e;
       erkannt.push(k);

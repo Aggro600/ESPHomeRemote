@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { LINIEN } from "./filamente.js";
 
 const MM = 0.001;
 // Stand der Modelldateien: bei jedem Neubau (tools/build-models.mjs) aendern, sonst zeigen Browser bis zu 10 min die alten
@@ -38,39 +39,60 @@ const MATERIAL = {
   dock_platine_led: { color: 0x9ae6b4, roughness: 0.3, emissive: 0x22c55e, emissiveIntensity: 0 },
   dock_platine_ir: { color: 0xd9dbe0, roughness: 0.1, metalness: 0.9, emissive: 0x9b5cff, emissiveIntensity: 0 },
 };
-// Einfaerbbare Teile (Tafel "Farben", main.js): Name, Teile, Standardfarbe, Fuzzy Skin moeglich
+// Bambu-Lab-Filamente (2026-12-11, Nutzer: nur Farben, die es im Bambu-Shop zu kaufen gibt; PLA und PETG, keine
+// technischen Filamente, kein TPU). Daten: src/filamente.js (tools/bambu-filamente.py). Ein Teil bekommt eine Spule
+// = 5-stelliger Bambu-Farbcode; daraus folgen Farbe und Oberflaeche (matt, glaenzend, Seide, Metall, durchscheinend).
+export { LINIEN };
+export const FILAMENT = {};   // Code -> { code, name, hex, deckkraft, linie }
+for (const l of LINIEN) for (const [code, name, hex, deckkraft = 1] of l.farben) FILAMENT[code] = { code, name, hex, deckkraft, linie: l };
+// Oberflaeche je Filamentlinie (Werte fuer MeshPhysicalMaterial)
+const OBERFLAECHE = {
+  basic: { roughness: 0.42, metalness: 0, clearcoat: 0.3, clearcoatRoughness: 0.4 },
+  glanz: { roughness: 0.28, metalness: 0, clearcoat: 0.7, clearcoatRoughness: 0.15 },
+  matt: { roughness: 0.8, metalness: 0, clearcoat: 0, clearcoatRoughness: 0.6, specularIntensity: 0.5 },   // matt = kaum Glanzlicht, sonst wirkt Schwarz grau
+  silk: { roughness: 0.2, metalness: 0.5, clearcoat: 0.8, clearcoatRoughness: 0.12 },
+  metall: { roughness: 0.36, metalness: 0.8, clearcoat: 0.2, clearcoatRoughness: 0.4 },
+  glitzer: { roughness: 0.5, metalness: 0.3, clearcoat: 0.45, clearcoatRoughness: 0.25 },
+  durchscheinend: { roughness: 0.22, metalness: 0, clearcoat: 0.5, clearcoatRoughness: 0.2, transmission: 0.8, thickness: 0.0015 },
+};
+// Anzeigefarbe einer Spule: reines Schwarz wirkt am Bildschirm wie ein Loch, gedrucktes Schwarz ist nie ganz schwarz;
+// "Clear" (Deckkraft 0) als fast farbloses Glas
+export function filamentHex(code) {
+  const f = FILAMENT[code];
+  if (!f) return null;
+  if (f.deckkraft === 0) return "#eef2f5";
+  const n = parseInt(f.hex.slice(1), 16);
+  return Math.max(n >> 16, (n >> 8) & 255, n & 255) < 16 ? "#101114" : f.hex;   // wie die bisherige Standardfarbe
+}
+
+// Einfaerbbare Teile (Tafel "Farben", main.js): Name, Teile, Standard-Spule, Fuzzy Skin moeglich
 export const TEILE = {
-  rueckseite: { name: "Rückseite", teile: ["remote_gehaeuse"], farbe: "#0b0c0e", fuzzy: true },
-  front: { name: "Frontcover", teile: ["remote_abdeckung"], farbe: "#17181b", fuzzy: true },
-  tasten: { name: "Tasten", teile: ["remote_tasten", "remote_taste_mikro"], farbe: "#101114" },
-  symbole: { name: "Symbole", teile: ["remote_tasten_symbole"], farbe: "#f2f4f7" },
+  rueckseite: { name: "Rückseite", teile: ["remote_gehaeuse"], farbe: "11101", fuzzy: true },
+  front: { name: "Frontcover", teile: ["remote_abdeckung"], farbe: "11101", fuzzy: true },
+  tasten: { name: "Tasten", teile: ["remote_tasten", "remote_taste_mikro"], farbe: "10101" },
+  symbole: { name: "Symbole", teile: ["remote_tasten_symbole"], farbe: "10100" },
   // Symbol der Mikrofon-Taste (2026-12-08, Nutzer: nur das Symbol, nicht die Taste): wie die Symbole oder eigene Farbe
   mikro_symbol: { name: "Mikrofon-Symbol", teile: ["remote_taste_mikro_symbol"], farbe: "symbole", wie: "symbole" },
   // Vier Farbtasten (2026-11-06): einheitlich in einer Farbe oder wie gedruckt in Rot/Gruen/Gelb/Blau ("original")
   farbtasten: { name: "Farbtasten", teile: ["remote_taste_rot", "remote_taste_gruen", "remote_taste_gelb", "remote_taste_blau"], farbe: "original",
-    original: { remote_taste_rot: "#b3120f", remote_taste_gruen: "#0f8a2e", remote_taste_gelb: "#e8b80c", remote_taste_blau: "#0f4fd6" } },
-  aus: { name: "Ein/Aus-Taste", teile: ["remote_taste_aus"], farbe: "#bf140f" },
+    original: { remote_taste_rot: "10200", remote_taste_gruen: "10501", remote_taste_gelb: "10402", remote_taste_blau: "10604" } },
+  aus: { name: "Ein/Aus-Taste", teile: ["remote_taste_aus"], farbe: "10200" },
   aus_symbol: { name: "Ein/Aus-Symbol", teile: ["remote_taste_aus_symbol"], farbe: "symbole", wie: "symbole" },   // wie die Symbole oder eigene Farbe (2026-12-08)
-  dock: { name: "Dock", teile: ["dock_schale", "dock_boden", "dock_taste"], farbe: "#101114", fuzzy: true },   // Boden und Dock-Taste in Dockfarbe (2026-12-08)
+  dock: { name: "Dock", teile: ["dock_schale", "dock_boden", "dock_taste"], farbe: "11101", fuzzy: true },   // Boden und Dock-Taste in Dockfarbe (2026-12-08)
 };
-// Standardeinstellung (Knopf "Standard laden", 2026-12-08): Farbe und Fuzzy Skin je Teil. Fehlt ein Teil, gilt seine
-// Grundfarbe aus TEILE.
-export const STANDARD = {   // Nutzer 2026-12-09 (seine Farbliste vom 08.12.)
-  rueckseite: { farbe: "#101114", fuzzy: true },
-  front: { farbe: "#101114", fuzzy: true },
-  tasten: { farbe: "#101114" },
-  symbole: { farbe: "#eceef1" },
-  mikro_symbol: { farbe: "#a3120f" },
+// Standardeinstellung (Knopf "Standard laden"): Spule und Fuzzy Skin je Teil, nach der Farbliste des Nutzers vom
+// 08.12. (schwarz mit Fuzzy Skin, Symbole weiss, Mikrofon-Symbol und Ein/Aus rot, Farbtasten 4 Farben).
+export const STANDARD = {
+  rueckseite: { farbe: "11101", fuzzy: true },   // PLA Matte Charcoal
+  front: { farbe: "11101", fuzzy: true },
+  tasten: { farbe: "10101" },                    // PLA Basic Black
+  symbole: { farbe: "10100" },                   // PLA Basic Jade White
+  mikro_symbol: { farbe: "10200" },              // PLA Basic Red
   farbtasten: { farbe: "original" },
-  aus: { farbe: "#a3120f" },
+  aus: { farbe: "10200" },
   aus_symbol: { farbe: "symbole" },
-  dock: { farbe: "#101114", fuzzy: true },
+  dock: { farbe: "11101", fuzzy: true },
 };
-export const PALETTE = [
-  ["Schwarz", "#101114"], ["Anthrazit", "#2c3038"], ["Grau", "#5d6067"], ["Silber", "#b9bcc2"], ["Weiß", "#eceef1"],
-  ["Rot", "#a3120f"], ["Orange", "#e8590c"], ["Gelb", "#f2c40f"], ["Grün", "#1f9d55"], ["Petrol", "#0f766e"],
-  ["Blau", "#1d4ed8"], ["Marine", "#0f2f6e"], ["Lila", "#7c3aed"], ["Pink", "#db2777"], ["Holz", "#8b5a2b"], ["Gold", "#c9a227"],
-];
 
 // Fuzzy Skin als Oberflaechenstruktur: nur wo das Modell es erlaubt (Attribut _fuzzy aus tools/build-models.mjs:
 // Aussenwaende, nicht in Loechern, an der USB-Buchse und in der Aufnahme des Docks). Feine Hoecker entlang der
@@ -198,15 +220,26 @@ export function explosionSetzen(teile, e) {
   }
 }
 
-export function farbeSetzen(teile, teil, hex) {
+// wert: Bambu-Farbcode, "original" (Farbtasten wie gedruckt), Name eines Teils (Teile mit "wie") oder #RRGGBB
+export function farbeSetzen(teile, teil, wert) {
   const t = TEILE[teil];
-  // "wie" (Mikrofon-Symbol wie die Symbole): aktuelle Farbe des Teils t.wie uebernehmen
-  const wie = t.wie && hex === t.wie ? teile[TEILE[t.wie].teile[0]]?.material.color : null;
+  // "wie" (Mikrofon-Symbol wie die Symbole): Farbe und Oberflaeche des Teils t.wie uebernehmen
+  const quelle = t.wie && wert === t.wie ? teile[TEILE[t.wie].teile[0]]?.material : null;
   for (const n of t.teile) {
     const m = teile[n]?.material;
     if (!m) continue;
-    if (wie) m.color.copy(wie);
-    else m.color.set(hex === "original" && t.original ? t.original[n] : hex);
+    m.userData.basis ||= { roughness: m.roughness, metalness: m.metalness, clearcoat: m.clearcoat, clearcoatRoughness: m.clearcoatRoughness, transmission: 0, thickness: 0, specularIntensity: 1 };
+    const code = wert === "original" && t.original ? t.original[n] : wert;
+    const vorher = m.transmission > 0;
+    if (quelle) {
+      m.color.copy(quelle.color);
+      for (const k of Object.keys(m.userData.basis)) m[k] = quelle[k];
+    } else {
+      const f = FILAMENT[code];
+      m.color.set(f ? filamentHex(code) : code);
+      Object.assign(m, m.userData.basis, f ? OBERFLAECHE[f.linie.oberflaeche] : {});
+    }
+    if (vorher !== m.transmission > 0) m.needsUpdate = true;
     // Symbole leuchten leicht in ihrer eigenen Farbe (vorher fest weiss: farbige Symbole wirkten blass, 2026-12-08)
     if (m.name === "tasten_symbole") m.emissive.copy(m.color);
   }

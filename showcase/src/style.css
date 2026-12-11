@@ -84,14 +84,25 @@ input[type="range"] { width: 100%; accent-color: var(--blau); height: 22px; }
 .farbkopf { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 6px; }
 .farbkopf > span { flex: 1; font-size: 13px; color: var(--text); }
 .pille.klein { padding: 3px 9px; font-size: 11px; }
-.frei { position: relative; width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--rand); cursor: pointer; overflow: hidden;
-  background: conic-gradient(#f43f5e, #f59e0b, #84cc16, #06b6d4, #6366f1, #d946ef, #f43f5e); }
-.frei::after { content: ""; position: absolute; inset: 5px; border-radius: 50%; background: var(--f, #000); box-shadow: 0 0 0 1px rgba(0,0,0,.4); }
-.frei input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; border: 0; padding: 0; }
-.farben { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; }
+.filawahl { display: flex; gap: 6px; margin-bottom: 8px; }
+.segment { display: inline-flex; border: 1px solid var(--rand); border-radius: 999px; overflow: hidden; flex: none; }
+.segment button { appearance: none; border: 0; background: transparent; color: var(--leise); padding: 4px 11px; font-size: 11.5px; font-weight: 600; cursor: pointer; }
+.segment button + button { border-left: 1px solid var(--rand); }
+.segment button[aria-pressed="true"] { color: var(--text); background: rgba(59, 130, 246, 0.2); }
+.linienwahl { flex: 1; min-width: 0; padding: 4px 8px; border: 1px solid var(--rand); border-radius: 999px; background: rgba(255, 255, 255, 0.04); color: var(--text); font-size: 12px; }
+.linienwahl option { background: #11141b; color: #e8ebf1; }
+.linienwahl:focus-visible { outline: 2px solid var(--blau2); outline-offset: 1px; }
+.farben { display: grid; grid-template-columns: repeat(10, 1fr); gap: 5px; }
+.filaname { margin-top: 6px; font-size: 11.5px; color: var(--leise); min-height: 1em; }
 .farbe { width: 100%; aspect-ratio: 1; border-radius: 50%; border: 2px solid var(--rand); background: radial-gradient(circle at 35% 30%, rgba(255,255,255,0.45), transparent 45%), var(--f); cursor: pointer; }
+/* Oberflaeche der Spule im Farbpunkt andeuten */
+.farbe.matt { background: var(--f); }
+.farbe.silk, .farbe.metall { background: linear-gradient(135deg, rgba(255,255,255,0.55), transparent 40%, rgba(0,0,0,0.25) 75%, rgba(255,255,255,0.25)), var(--f); }
+.farbe.glitzer { background: radial-gradient(circle at 30% 35%, #fff 0 1px, transparent 1.5px), radial-gradient(circle at 65% 60%, #fff 0 1px, transparent 1.5px), radial-gradient(circle at 50% 25%, rgba(255,255,255,.8) 0 .8px, transparent 1.2px), var(--f); }
+.farbe.durchscheinend { background: linear-gradient(135deg, rgba(255,255,255,0.35), transparent 60%), color-mix(in srgb, var(--f) 70%, transparent); }
 .farbe[aria-pressed="true"] { border-color: var(--blau2); box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.3); }
 .hinweis { margin: 16px 0 0; color: var(--leise); font-size: 12px; }
+.hinweis.oben { margin: 0 0 10px; }
 
 /* Hotspots */
 .hotspots { position: fixed; inset: 0; pointer-events: none; }
@@ -204,10 +215,6 @@ input[type="range"] { width: 100%; accent-color: var(--blau); height: 22px; }
 }
 
 /* Hex-Feld je Teil und Liste einfuegen (2026-12-10, Nutzer: Farbcodes aus der Bestellung eingeben) */
-.hexfeld { width: 70px; padding: 3px 7px; border: 1px solid var(--rand); border-radius: 8px; background: rgba(255, 255, 255, 0.04); color: var(--text);
-  font: 11.5px ui-monospace, SFMono-Regular, Menlo, monospace; text-transform: uppercase; }
-.hexfeld:focus { outline: 2px solid var(--blau2); outline-offset: 1px; }
-.hexfeld.falsch { border-color: #ef4444; }
 .liste-knoepfe { flex-wrap: wrap; }
 .einfuegen-meldung { margin: 8px 0 0; font-size: 12.5px; color: var(--leise); }
 .einfuegen-meldung.ok { color: #4ade80; }
