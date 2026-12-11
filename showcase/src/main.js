@@ -88,7 +88,7 @@ async function start() {
   const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   const MATERIALIEN = [...new Set(LINIEN.map((l) => l.material))];
   const linieVon = (id) => LINIEN.find((l) => l.id === id) || LINIEN[0];
-  const kurz = (l) => l.name.replace(/^(PLA|PETG)\s*/, "") || l.name;
+  const kurz = (l) => (l.oberflaeche === "matt" ? tx("Matt") : tx("Normal"));   // nur Basic und Matte (2026-12-11)
   const spule = (code) => { const f = FILAMENT[code]; return f ? `${f.linie.name} ${f.name}` : ""; };
   const ansicht = {};   // je Teil: gerade gezeigte Linie (auch wenn "4 Farben" oder "Wie ..." gewaehlt ist)
   tafel.innerHTML = Object.entries(TEILE).map(([k, t]) => `<div class="farbteil" data-teil="${k}">
@@ -98,7 +98,7 @@ async function start() {
         ${t.wie ? `<button class="pille klein" data-teil="${k}" data-wert="${t.wie}" aria-pressed="false" title="${tx("Gleiche Farbe wie")} ${tx(TEILE[t.wie].name)}">${tx("Wie")} ${tx(TEILE[t.wie].name)}</button>` : ""}</div>
       <div class="filawahl">
         <div class="segment" role="group" aria-label="${tx("Material")}">${MATERIALIEN.map((m) => `<button data-material="${m}" data-fteil="${k}" aria-pressed="false">${m}</button>`).join("")}</div>
-        <select class="linienwahl" data-linie="${k}" aria-label="${tx("Filament")} ${tx(t.name)}"></select>
+        <div class="segment" role="group" data-linien="${k}" aria-label="${tx("Oberfläche")}"></div>
       </div>
       <div class="farben" data-farben="${k}"></div>
       <div class="filaname" data-filaname="${k}"></div>
@@ -109,9 +109,8 @@ async function start() {
     const l = linieVon(ansicht[k]), wert = wertVon(k);
     const box = tafel.querySelector(`.farbteil[data-teil="${k}"]`);
     box.querySelectorAll("[data-material]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.material === l.material)));
-    const sel = box.querySelector("select");
-    sel.innerHTML = LINIEN.filter((x) => x.material === l.material).map((x) => `<option value="${x.id}">${esc(kurz(x))} (${x.farben.length})</option>`).join("");
-    sel.value = l.id;
+    box.querySelector("[data-linien]").innerHTML = LINIEN.filter((x) => x.material === l.material).map((x) =>
+      `<button data-linie="${x.id}" data-fteil="${k}" aria-pressed="${x.id === l.id}" title="${esc(x.name)}">${esc(kurz(x))}</button>`).join("");
     box.querySelector("[data-farben]").innerHTML = l.farben.map(([code, name]) =>
       `<button class="farbe ${l.oberflaeche}" data-teil="${k}" data-wert="${code}" aria-pressed="${code === wert}" aria-label="${esc(name)}" title="${esc(name)} (${code})" style="--f:${filamentHex(code)}"></button>`).join("");
     box.querySelectorAll(".farbkopf [data-wert]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.wert === wert)));
@@ -139,16 +138,11 @@ async function start() {
     if (!b) return;
     if (b.dataset.wert) { farbe(b.dataset.teil, b.dataset.wert); merken(); }
     else if (b.dataset.fuzzy) { fuzzy(b.dataset.fuzzy, b.getAttribute("aria-pressed") !== "true"); merken(); }
+    else if (b.dataset.linie) { ansicht[b.dataset.fteil] = b.dataset.linie; zeichnen(b.dataset.fteil); }
     else if (b.dataset.material) {   // anderes Material: dessen erste Linie zeigen (die Farbe bleibt, bis eine neue gewaehlt ist)
       const k = b.dataset.fteil;
       if (linieVon(ansicht[k]).material !== b.dataset.material) { ansicht[k] = LINIEN.find((l) => l.material === b.dataset.material).id; zeichnen(k); }
     }
-  });
-  tafel.addEventListener("change", (e) => {
-    const k = e.target.dataset.linie;
-    if (!k) return;
-    ansicht[k] = e.target.value;
-    zeichnen(k);
   });
   // Gemerkte Auswahl aus einer aelteren Fassung (Hex-Farben) gilt nicht mehr: dann die Standardeinstellung
   for (const k of Object.keys(farbStand)) {

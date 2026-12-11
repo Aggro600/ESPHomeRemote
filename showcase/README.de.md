@@ -39,7 +39,7 @@ Fusion-Baugruppe exportiert, oder ein Export der ganzen Baugruppe als STEP („O
 Die Farben sind gewählt, weil die Teile gedruckt werden: Gehäuse schwarz, Abdeckplatte grau, Tasten schwarz mit weißen
 Symbolen (die Gravur aus dem Tasten-STL wird beim Modellbau als eigenes Teil abgetrennt), Aus-Taste rot, Dock schwarz.
 Rückseite, Frontcover, Tasten, Symbole und Dock lassen sich in der Tafel umfärben – nur mit Filamenten, die es im
-Bambu-Lab-Shop gibt (PLA und PETG, einfarbige Spulen; Material, Linie wie Basic/Matte/Silk+ und Farbe, mit passender
+Bambu-Lab-Shop gibt: PLA oder PETG, jeweils normal (Basic) oder matt, in den Farben aus dem Shop (mit passender
 Oberfläche). Die Liste steht in `src/filamente.js`, erzeugt von `tools/bambu-filamente.py` aus dem EU-Shop und der
 Farbtabelle von Bambu Studio. Im Browser gemerkt.
 

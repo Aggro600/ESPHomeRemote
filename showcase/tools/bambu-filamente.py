@@ -3,7 +3,7 @@
 
 Quelle der Farben (Name und Code) ist die jeweilige Produktseite im Shop. Den Farbwert liefert die offizielle Farbtabelle
 aus Bambu Studio (filaments_color_codes.json, Schluessel = 5-stelliger Farbcode, steht auch im Shop hinter dem Namen).
-Keine technischen Filamente (CF/GF, Aero), kein TPU, keine Verlaufs- und Mehrfarb-Spulen (passen nicht auf ein Teil).
+Angeboten werden nur PLA und PETG, jeweils Basic (normal) und Matte; keine Verlaufs- und Mehrfarb-Spulen.
 
 Aufruf: python3 tools/bambu-filamente.py [Ordner mit bereits geladenen Seiten p-<produkt>.html]
 Der Shop drosselt schnelle Abrufe (HTTP 429), deshalb Pausen zwischen den Seiten.
@@ -15,24 +15,11 @@ CODES = "https://raw.githubusercontent.com/bambulab/BambuStudio/master/resources
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120 Safari/537.36"
 
 # (Produktseite, Linie, Material, Oberflaeche) - Reihenfolge = Reihenfolge in der Auswahl
-LINIEN = [
+LINIEN = [   # 2026-12-11, Nutzer: nur PLA und PETG, jeweils normal (Basic) und matt
     ("pla-basic-filament", "PLA Basic", "PLA", "basic"),
     ("pla-matte", "PLA Matte", "PLA", "matt"),
-    ("pla-silk-upgrade", "PLA Silk+", "PLA", "silk"),
-    ("pla-tough-upgrade", "PLA Tough+", "PLA", "basic"),
-    ("pla-translucent", "PLA Translucent", "PLA", "durchscheinend"),
-    ("pla-metal", "PLA Metal", "PLA", "metall"),
-    ("pla-sparkle", "PLA Sparkle", "PLA", "glitzer"),
-    ("pla-galaxy", "PLA Galaxy", "PLA", "glitzer"),
-    ("pla-marble", "PLA Marble", "PLA", "matt"),
-    ("pla-wood", "PLA Wood", "PLA", "matt"),
-    ("pla-glow", "PLA Glow", "PLA", "basic"),
-    ("pla-pure", "PLA Pure", "PLA", "basic"),
-    ("pla-palette", "PLA Palette", "PLA", "basic"),
     ("petg-basic", "PETG Basic", "PETG", "glanz"),
-    ("petg-hf", "PETG HF", "PETG", "glanz"),
     ("petg-matte", "PETG Matte", "PETG", "matt"),
-    ("petg-translucent", "PETG Translucent", "PETG", "durchscheinend"),
 ]
 
 
