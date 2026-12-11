@@ -1,0 +1,47 @@
+:root { --bg: #0b0e14; --karte: #121722; --rand: #253044; --text: #e8ebf1; --leise: #8b95a7; --blau: #3b82f6; --gruen: #22c55e; --rot: #ef4444; color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; padding: 20px 16px 40px; max-width: 1200px; margin-inline: auto; }
+h1 { margin: 0 0 4px; font-size: 22px; }
+h2 { margin: 0; font-size: 16px; }
+.leise { color: var(--leise); }
+.kopf { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; align-items: flex-start; margin-bottom: 16px; }
+.kopf p { margin: 0; }
+.zugang { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; max-width: 560px; }
+.zugang label { display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--leise); }
+input[type="password"], input[type="search"] { background: var(--karte); border: 1px solid var(--rand); color: var(--text); border-radius: 8px; padding: 7px 10px; font: inherit; }
+#token { width: 220px; }
+.hilfe { flex-basis: 100%; font-size: 13px; }
+.hilfe summary { cursor: pointer; color: var(--leise); }
+.hilfe a { color: #93c5fd; }
+.knopf { appearance: none; border: 1px solid var(--rand); background: var(--karte); color: var(--text); border-radius: 8px; padding: 7px 12px; font: inherit; cursor: pointer; text-decoration: none; display: inline-block; }
+.knopf:hover { border-color: var(--blau); }
+.knopf.haupt { background: var(--blau); border-color: var(--blau); color: #fff; font-weight: 600; }
+.knopf:disabled { opacity: 0.45; cursor: not-allowed; }
+.leiste { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 0; background: var(--bg); border-bottom: 1px solid var(--rand); }
+.leiste .platz { flex: 1; }
+#suche { width: 220px; }
+.meldung { margin: 10px 0; padding: 9px 12px; border-radius: 8px; background: var(--karte); border: 1px solid var(--rand); }
+.meldung.ok { border-color: var(--gruen); }
+.meldung.fehler { border-color: var(--rot); }
+.meldung a { color: #93c5fd; }
+.material { margin-top: 22px; }
+.material > h2 { font-size: 13px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--leise); margin-bottom: 8px; }
+.linie { background: var(--karte); border: 1px solid var(--rand); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; }
+.linie header { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 10px; }
+.linie header .zahl { color: var(--leise); font-size: 12.5px; }
+.linie header .platz { flex: 1; }
+.linie header button { font-size: 12px; padding: 4px 9px; }
+.farben { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px; }
+.farbe { display: flex; gap: 8px; align-items: center; padding: 5px 8px; border: 1px solid transparent; border-radius: 8px; cursor: pointer; user-select: none; font-size: 13px; }
+.farbe:hover { border-color: var(--rand); }
+.farbe input { accent-color: var(--blau); width: 16px; height: 16px; margin: 0; }
+.farbe i { width: 18px; height: 18px; border-radius: 50%; flex: none; background: var(--f); box-shadow: inset 0 0 0 1px rgba(255,255,255,0.25); }
+.farbe small { color: var(--leise); font-variant-numeric: tabular-nums; }
+.farbe.geaendert { border-color: #f59e0b88; }
+.farbe.fest { cursor: default; opacity: 0.85; }
+.farbe span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.versteckt { display: none !important; }
+.fuss { margin-top: 24px; font-size: 12px; }
+@media (max-width: 600px) { #token, #suche { width: 100%; } .zugang label { flex-wrap: wrap; } }
+[hidden] { display: none !important; }
+.std { font-size: 10px; padding: 0 5px; border-radius: 999px; border: 1px solid var(--rand); color: var(--leise); margin-left: 4px; }

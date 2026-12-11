@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { szeneBauen } from "./scene.js";
 import { t, SPRACHE, spracheWaehlen, seiteUebersetzen, EN_LISTE } from "./i18n.js";
-import { modelleLaden, explosionSetzen, TEILE, STANDARD, LINIEN, FILAMENT, filamentHex, farbeSetzen, fuzzySetzen } from "./models.js";
+import { modelleLaden, explosionSetzen, TEILE, STANDARD, FILAMENT, filamentHex, farbeSetzen, fuzzySetzen, freigabeLaden } from "./models.js";
 import { Display, schriftenLaden } from "./display.js";
 import { Docking } from "./docking.js";
 import { Kamera } from "./camera.js";
@@ -86,9 +86,11 @@ async function start() {
   const tafel = $("farbTafel");
   const tx = t;   // in der Tafel heisst das Teil t
   const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const LINIEN = await freigabeLaden(BASIS);   // nur freigegebene Spulen (Admin-Seite)
+  const FREI = new Set(LINIEN.flatMap((l) => l.farben.map((f) => f[0])));
   const MATERIALIEN = [...new Set(LINIEN.map((l) => l.material))];
   const linieVon = (id) => LINIEN.find((l) => l.id === id) || LINIEN[0];
-  const kurz = (l) => (l.oberflaeche === "matt" ? tx("Matt") : tx("Normal"));   // nur Basic und Matte (2026-12-11)
+  const kurz = (l) => { const n = l.name.replace(/^(PLA|PETG)\s*/, ""); return n === "Basic" ? tx("Normal") : n === "Matte" ? tx("Matt") : n; };
   const spule = (code) => { const f = FILAMENT[code]; return f ? `${f.linie.name} ${f.name}` : ""; };
   const ansicht = {};   // je Teil: gerade gezeigte Linie (auch wenn "4 Farben" oder "Wie ..." gewaehlt ist)
   tafel.innerHTML = Object.entries(TEILE).map(([k, t]) => `<div class="farbteil" data-teil="${k}">
@@ -147,7 +149,7 @@ async function start() {
   // Gemerkte Auswahl aus einer aelteren Fassung (Hex-Farben) gilt nicht mehr: dann die Standardeinstellung
   for (const k of Object.keys(farbStand)) {
     const w = farbStand[k]?.farbe;
-    if (!TEILE[k] || (w && !FILAMENT[w] && w !== "original" && w !== TEILE[k].wie)) delete farbStand[k];
+    if (!TEILE[k] || (w && !FREI.has(w) && w !== "original" && w !== TEILE[k].wie)) delete farbStand[k];
   }
   // Erster Besuch (nichts gemerkt): die Standardeinstellung; "wie"-Teile zuletzt, damit sie die richtige Farbe uebernehmen
   const reihe = Object.keys(TEILE).sort((a, b) => (TEILE[a].wie ? 1 : 0) - (TEILE[b].wie ? 1 : 0));
@@ -245,12 +247,12 @@ async function start() {
       const k = Object.keys(TEILE).find((x) => beide(TEILE[x].name).includes(name));
       if (!k) { if (/\b\d{5}\b|#[0-9a-f]{6}\b/i.test(wert)) fremd.push(m[1].trim()); continue; }
       const T = TEILE[k], w = norm(wert), e = { fuzzy: /fuzzy\s*skin/i.test(wert) };
-      const codes = (wert.match(/\b\d{5}\b/g) || []).filter((c) => FILAMENT[c]);
+      const codes = (wert.match(/\b\d{5}\b/g) || []).filter((c) => FREI.has(c));
       const hex = (wert.match(/#([0-9a-f]{6})\b/i) || [])[1];
       if (T.original && beide("4 Farben").some((x) => w.startsWith(x))) e.farbe = "original";
       else if (T.wie && beide("Wie").some((x) => beide(TEILE[T.wie].name).some((n) => w.startsWith(x + n)))) e.farbe = T.wie;
       else if (codes.length) e.farbe = codes[codes.length - 1];
-      else if (hex) e.farbe = Object.keys(FILAMENT).find((c) => FILAMENT[c].hex === "#" + hex.toLowerCase());
+      else if (hex) e.farbe = [...FREI].find((c) => FILAMENT[c].hex === "#" + hex.toLowerCase());
       if (!e.farbe) { fremd.push(m[1].trim()); continue; }
       neu[k] = e;
       erkannt.push(k);

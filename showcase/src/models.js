@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { LINIEN } from "./filamente.js";
+import { LINIEN, FILAMENT_STAND } from "./filamente.js";
 
 const MM = 0.001;
 // Stand der Modelldateien: bei jedem Neubau (tools/build-models.mjs) aendern, sonst zeigen Browser bis zu 10 min die alten
@@ -42,9 +42,37 @@ const MATERIAL = {
 // Bambu-Lab-Filamente (2026-12-11, Nutzer: nur Farben, die es im Bambu-Shop zu kaufen gibt; PLA und PETG, keine
 // technischen Filamente, kein TPU). Daten: src/filamente.js (tools/bambu-filamente.py). Ein Teil bekommt eine Spule
 // = 5-stelliger Bambu-Farbcode; daraus folgen Farbe und Oberflaeche (matt, glaenzend, Seide, Metall, durchscheinend).
-export { LINIEN };
+export { LINIEN, FILAMENT_STAND };
 export const FILAMENT = {};   // Code -> { code, name, hex, deckkraft, linie }
 for (const l of LINIEN) for (const [code, name, hex, deckkraft = 1] of l.farben) FILAMENT[code] = { code, name, hex, deckkraft, linie: l };
+// Freigabe (2026-12-12, Nutzer: im Admin-Menue anhaken, welche Spulen angeboten werden): public/freigabe.json, von
+// admin.html ins Repository geschrieben. ?vorschau=1 zeigt stattdessen den ungespeicherten Entwurf der Admin-Seite.
+// Spulen der Standardeinstellung sind immer dabei. Ohne Datei: PLA und PETG, jeweils Basic und Matte.
+export const FREIGABE_ENTWURF = "showcase_freigabe_entwurf";
+export async function freigabeLaden(basis) {
+  let codes = null;
+  if (new URLSearchParams(location.search).get("vorschau") === "1") {
+    try { codes = JSON.parse(localStorage.getItem(FREIGABE_ENTWURF) || "null"); } catch { /* egal */ }
+  }
+  if (!codes) {
+    try {
+      const r = await fetch(`${basis}freigabe.json?t=${Date.now()}`, { cache: "no-store" });
+      if (r.ok) codes = (await r.json()).codes;
+    } catch { /* egal */ }
+  }
+  if (!Array.isArray(codes)) codes = LINIEN.filter((l) => ["pla-basic-filament", "pla-matte", "petg-basic", "petg-matte"].includes(l.id)).flatMap((l) => l.farben.map((f) => f[0]));
+  const frei = new Set([...codes, ...standardCodes()]);
+  return LINIEN.map((l) => ({ ...l, farben: l.farben.filter((f) => frei.has(f[0])) })).filter((l) => l.farben.length);
+}
+// Spulen, die die Standardeinstellung braucht (bleiben immer freigegeben)
+export function standardCodes() {
+  const c = new Set();
+  for (const [k, t] of Object.entries(TEILE)) {
+    for (const w of [STANDARD[k]?.farbe, t.farbe]) if (FILAMENT[w]) c.add(w);
+    if (t.original) Object.values(t.original).forEach((x) => c.add(x));
+  }
+  return [...c];
+}
 // Oberflaeche je Filamentlinie (Werte fuer MeshPhysicalMaterial)
 const OBERFLAECHE = {
   basic: { roughness: 0.42, metalness: 0, clearcoat: 0.3, clearcoatRoughness: 0.4 },

@@ -40,7 +40,7 @@ Die Farben sind gewählt, weil die Teile gedruckt werden: Gehäuse schwarz, Abde
 Symbolen (die Gravur aus dem Tasten-STL wird beim Modellbau als eigenes Teil abgetrennt), Aus-Taste rot, Dock schwarz.
 Rückseite, Frontcover, Tasten, Symbole und Dock lassen sich in der Tafel umfärben – nur mit Filamenten, die es im
 Bambu-Lab-Shop gibt: PLA oder PETG, jeweils normal (Basic) oder matt, in den Farben aus dem Shop (mit passender
-Oberfläche). Die Liste steht in `src/filamente.js`, erzeugt von `tools/bambu-filamente.py` aus dem EU-Shop und der
+Oberfläche). Welche Spulen angeboten werden, wird auf der Admin-Seite `admin.html` angehakt (Speichern über die GitHub-API mit einem Token, das in dieses Repository schreiben darf) und steht in `public/freigabe.json`. Der Katalog steht in `src/filamente.js`, erzeugt von `tools/bambu-filamente.py` aus dem EU-Shop und der
 Farbtabelle von Bambu Studio. Im Browser gemerkt.
 
 **Fuzzy Skin** (Rückseite, Frontcover, Dock): Struktur wie mit der Slicer-Option „nur Außenwände“. Wo sie liegen darf,
