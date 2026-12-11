@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Showcase · Filamente freigeben</title>
+  <script type="module" crossorigin src="./assets/admin-CBobOp0m.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/models-6QQpBhGy.js">
+  <link rel="stylesheet" crossorigin href="./assets/admin-BL9dBMdw.css">
+</head>
+<body>
+  <header class="kopf">
+    <div>
+      <h1>Filamente freigeben</h1>
+      <p class="leise">Angehakte Spulen erscheinen im 3D-Showcase. Spulen der Standardeinstellung (markiert mit „Standard“) sind immer dabei.</p>
+    </div>
+    <div class="zugang" id="zugang">
+      <label>GitHub-Token
+        <input type="password" id="token" autocomplete="off" spellcheck="false" placeholder="github_pat_…">
+      </label>
+      <label class="haken"><input type="checkbox" id="merken"> auf diesem Gerät merken</label>
+      <button class="knopf" id="anmelden">Anmelden</button>
+      <span id="wer" class="leise"></span>
+      <button class="knopf leise-knopf" id="abmelden" hidden>Abmelden</button>
+      <details class="hilfe"><summary>Wie bekomme ich ein Token?</summary>
+        <ol>
+          <li><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com → Settings → Fine-grained token</a> öffnen.</li>
+          <li>Repository access: <b>Only select repositories</b> → <b>ESPHomeRemote</b>.</li>
+          <li>Permissions → Repository → <b>Contents: Read and write</b>.</li>
+          <li>Erzeugen, kopieren und oben einfügen. Das Token bleibt nur in diesem Browser.</li>
+        </ol>
+        <p class="leise">Ohne Token kann niemand speichern – GitHub prüft bei jedem Speichern, ob das Token Schreibrechte auf das Repository hat.</p>
+      </details>
+    </div>
+  </header>
+
+  <div class="leiste">
+    <input type="search" id="suche" placeholder="Farbe oder Code suchen …">
+    <span id="zahl" class="leise"></span>
+    <span class="platz"></span>
+    <a class="knopf" id="vorschau" href="./index.html?vorschau=1" target="_blank" rel="noopener">Vorschau</a>
+    <button class="knopf" id="zuruecksetzen">Änderungen verwerfen</button>
+    <button class="knopf haupt" id="speichern" disabled>Speichern &amp; veröffentlichen</button>
+  </div>
+  <p id="meldung" class="meldung" hidden></p>
+
+  <main id="katalog"></main>
+  <p class="leise fuss" id="fuss"></p>
+</body>
+</html>
