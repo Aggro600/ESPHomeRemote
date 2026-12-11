@@ -95,31 +95,31 @@ export function filamentHex(code) {
 
 // Einfaerbbare Teile (Tafel "Farben", main.js): Name, Teile, Standard-Spule, Fuzzy Skin moeglich
 export const TEILE = {
-  rueckseite: { name: "Rückseite", teile: ["remote_gehaeuse"], farbe: "11101", fuzzy: true },
-  front: { name: "Frontcover", teile: ["remote_abdeckung"], farbe: "11101", fuzzy: true },
-  tasten: { name: "Tasten", teile: ["remote_tasten", "remote_taste_mikro"], farbe: "10101" },
-  symbole: { name: "Symbole", teile: ["remote_tasten_symbole"], farbe: "10100" },
+  rueckseite: { name: "Rückseite", teile: ["remote_gehaeuse"], farbe: "35101", fuzzy: true },
+  front: { name: "Frontcover", teile: ["remote_abdeckung"], farbe: "35101", fuzzy: true },
+  tasten: { name: "Tasten", teile: ["remote_tasten", "remote_taste_mikro"], farbe: "30105" },
+  symbole: { name: "Symbole", teile: ["remote_tasten_symbole"], farbe: "30106" },
   // Symbol der Mikrofon-Taste (2026-12-08, Nutzer: nur das Symbol, nicht die Taste): wie die Symbole oder eigene Farbe
   mikro_symbol: { name: "Mikrofon-Symbol", teile: ["remote_taste_mikro_symbol"], farbe: "symbole", wie: "symbole" },
   // Vier Farbtasten (2026-11-06): einheitlich in einer Farbe oder wie gedruckt in Rot/Gruen/Gelb/Blau ("original")
   farbtasten: { name: "Farbtasten", teile: ["remote_taste_rot", "remote_taste_gruen", "remote_taste_gelb", "remote_taste_blau"], farbe: "original",
-    original: { remote_taste_rot: "10200", remote_taste_gruen: "10501", remote_taste_gelb: "10402", remote_taste_blau: "10604" } },
-  aus: { name: "Ein/Aus-Taste", teile: ["remote_taste_aus"], farbe: "10200" },
+    original: { remote_taste_rot: "30201", remote_taste_gruen: "30502", remote_taste_gelb: "30404", remote_taste_blau: "30603" } },
+  aus: { name: "Ein/Aus-Taste", teile: ["remote_taste_aus"], farbe: "30201" },
   aus_symbol: { name: "Ein/Aus-Symbol", teile: ["remote_taste_aus_symbol"], farbe: "symbole", wie: "symbole" },   // wie die Symbole oder eigene Farbe (2026-12-08)
-  dock: { name: "Dock", teile: ["dock_schale", "dock_boden", "dock_taste"], farbe: "11101", fuzzy: true },   // Boden und Dock-Taste in Dockfarbe (2026-12-08)
+  dock: { name: "Dock", teile: ["dock_schale", "dock_boden", "dock_taste"], farbe: "35101", fuzzy: true },   // Boden und Dock-Taste in Dockfarbe (2026-12-08)
 };
-// Standardeinstellung (Knopf "Standard laden"): Spule und Fuzzy Skin je Teil, nach der Farbliste des Nutzers vom
-// 08.12. (schwarz mit Fuzzy Skin, Symbole weiss, Mikrofon-Symbol und Ein/Aus rot, Farbtasten 4 Farben).
+// Standardeinstellung (Knopf "Standard laden"): Spule und Fuzzy Skin je Teil. Seit 2026-12-12 alles PETG (Nutzer),
+// Frontcover ohne Fuzzy Skin; sonst wie seine Farbliste vom 08.12. (schwarz, Symbole weiss, Mikrofon/Ein-Aus rot).
 export const STANDARD = {
-  rueckseite: { farbe: "11101", fuzzy: true },   // PLA Matte Charcoal
-  front: { farbe: "11101", fuzzy: true },
-  tasten: { farbe: "10101" },                    // PLA Basic Black
-  symbole: { farbe: "10100" },                   // PLA Basic Jade White
-  mikro_symbol: { farbe: "10200" },              // PLA Basic Red
+  rueckseite: { farbe: "35101", fuzzy: true },   // PETG Matte Black
+  front: { farbe: "35101" },   // ohne Fuzzy Skin (Nutzer 2026-12-12)
+  tasten: { farbe: "30105" },                    // PETG Basic Black
+  symbole: { farbe: "30106" },                   // PETG Basic White
+  mikro_symbol: { farbe: "30201" },              // PETG Basic Red
   farbtasten: { farbe: "original" },
-  aus: { farbe: "10200" },
+  aus: { farbe: "30201" },
   aus_symbol: { farbe: "symbole" },
-  dock: { farbe: "11101", fuzzy: true },
+  dock: { farbe: "35101", fuzzy: true },
 };
 
 // Fuzzy Skin als Oberflaechenstruktur: nur wo das Modell es erlaubt (Attribut _fuzzy aus tools/build-models.mjs:

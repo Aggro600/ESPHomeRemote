@@ -118,7 +118,7 @@ async function start() {
     box.querySelectorAll(".farbkopf [data-wert]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.wert === wert)));
     const f = FILAMENT[wert];
     box.querySelector("[data-filaname]").textContent = f ? `${f.linie.name} · ${f.name} (${f.code})`
-      : wert === "original" ? `${tx("4 Farben")}: ${Object.values(TEILE[k].original).map((c) => FILAMENT[c]?.name).join(", ")} (PLA Basic)`
+      : wert === "original" ? `${tx("4 Farben")}: ${Object.values(TEILE[k].original).map((c) => FILAMENT[c]?.name).join(", ")} (${FILAMENT[Object.values(TEILE[k].original)[0]]?.linie.name})`
       : TEILE[k].wie && wert === TEILE[k].wie ? `${tx("Wie")} ${tx(TEILE[TEILE[k].wie].name)}` : "";
   };
   const farbe = (k, wert) => {
