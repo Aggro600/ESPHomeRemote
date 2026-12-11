@@ -67,13 +67,21 @@ Sekunden später ist es auf der Remote.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/Aggro600/ESPHomeRemote/master/docs/bilder/fotos/remote-startseite.jpg" alt="Startseite" title="Startseite" width="13%">
+  <img src="https://raw.githubusercontent.com/Aggro600/ESPHomeRemote/master/docs/bilder/fotos/remote-menue.jpg" alt="Menü" title="Menü" width="13%">
   <img src="https://raw.githubusercontent.com/Aggro600/ESPHomeRemote/master/docs/bilder/fotos/remote-licht.jpg" alt="Licht" title="Licht" width="13%">
   <img src="https://raw.githubusercontent.com/Aggro600/ESPHomeRemote/master/docs/bilder/fotos/remote-musik-player.jpg" alt="Musik-Player" title="Musik-Player" width="13%">
   <img src="https://raw.githubusercontent.com/Aggro600/ESPHomeRemote/master/docs/bilder/fotos/remote-kamera.jpg" alt="Kamera" title="Kamera" width="13%">
+  <img src="https://raw.githubusercontent.com/Aggro600/ESPHomeRemote/master/docs/bilder/fotos/remote-live-bild.jpg" alt="Live-Bild" title="Live-Bild" width="13%">
   <img src="https://raw.githubusercontent.com/Aggro600/ESPHomeRemote/master/docs/bilder/fotos/remote-apps.jpg" alt="Apps" title="Apps" width="13%">
+  <br>
+  <img src="https://raw.githubusercontent.com/Aggro600/ESPHomeRemote/master/docs/bilder/fotos/remote-bildmodus.jpg" alt="Bildmodus" title="Bildmodus" width="13%">
+  <img src="https://raw.githubusercontent.com/Aggro600/ESPHomeRemote/master/docs/bilder/fotos/remote-tv-eingang.jpg" alt="TV-Eingang" title="TV-Eingang" width="13%">
+  <img src="https://raw.githubusercontent.com/Aggro600/ESPHomeRemote/master/docs/bilder/fotos/remote-ziffern.jpg" alt="Ziffern" title="Ziffern" width="13%">
   <img src="https://raw.githubusercontent.com/Aggro600/ESPHomeRemote/master/docs/bilder/fotos/remote-tastatur.jpg" alt="Tastatur" title="Tastatur" width="13%">
-  <img src="https://raw.githubusercontent.com/Aggro600/ESPHomeRemote/master/docs/bilder/fotos/remote-menue.jpg" alt="Menü" title="Menü" width="13%">
-  <br><sub>Kurze Clips und Fotos der echten Fernbedienung (ohne Ton). Alle Fotos: <a href="https://github.com/Aggro600/ESPHomeRemote/blob/master/docs/anleitung.md#mehr-bilder">Mehr Bilder</a>.</sub>
+  <img src="https://raw.githubusercontent.com/Aggro600/ESPHomeRemote/master/docs/bilder/fotos/remote-touchpad.jpg" alt="Touchpad" title="Touchpad" width="13%">
+  <img src="https://raw.githubusercontent.com/Aggro600/ESPHomeRemote/master/docs/bilder/fotos/remote-musik.jpg" alt="Musik" title="Musik" width="13%">
+  <img src="https://raw.githubusercontent.com/Aggro600/ESPHomeRemote/master/docs/bilder/fotos/remote-display-aus.jpg" alt="Display aus" title="Display aus" width="13%">
+  <br><sub>Kurze Clips und Fotos der echten Fernbedienung (ohne Ton).</sub>
 </p>
 
 ---

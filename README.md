@@ -70,13 +70,21 @@ it's on the remote.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/Aggro600/ESPHomeRemote/master/docs/bilder/fotos/remote-startseite.jpg" alt="Home screen" title="Home screen" width="13%">
+  <img src="https://raw.githubusercontent.com/Aggro600/ESPHomeRemote/master/docs/bilder/fotos/remote-menue.jpg" alt="Menu" title="Menu" width="13%">
   <img src="https://raw.githubusercontent.com/Aggro600/ESPHomeRemote/master/docs/bilder/fotos/remote-licht.jpg" alt="Lights" title="Lights" width="13%">
   <img src="https://raw.githubusercontent.com/Aggro600/ESPHomeRemote/master/docs/bilder/fotos/remote-musik-player.jpg" alt="Music player" title="Music player" width="13%">
   <img src="https://raw.githubusercontent.com/Aggro600/ESPHomeRemote/master/docs/bilder/fotos/remote-kamera.jpg" alt="Camera" title="Camera" width="13%">
+  <img src="https://raw.githubusercontent.com/Aggro600/ESPHomeRemote/master/docs/bilder/fotos/remote-live-bild.jpg" alt="Live view" title="Live view" width="13%">
   <img src="https://raw.githubusercontent.com/Aggro600/ESPHomeRemote/master/docs/bilder/fotos/remote-apps.jpg" alt="Apps" title="Apps" width="13%">
+  <br>
+  <img src="https://raw.githubusercontent.com/Aggro600/ESPHomeRemote/master/docs/bilder/fotos/remote-bildmodus.jpg" alt="Picture mode" title="Picture mode" width="13%">
+  <img src="https://raw.githubusercontent.com/Aggro600/ESPHomeRemote/master/docs/bilder/fotos/remote-tv-eingang.jpg" alt="TV input" title="TV input" width="13%">
+  <img src="https://raw.githubusercontent.com/Aggro600/ESPHomeRemote/master/docs/bilder/fotos/remote-ziffern.jpg" alt="Number pad" title="Number pad" width="13%">
   <img src="https://raw.githubusercontent.com/Aggro600/ESPHomeRemote/master/docs/bilder/fotos/remote-tastatur.jpg" alt="Keyboard" title="Keyboard" width="13%">
-  <img src="https://raw.githubusercontent.com/Aggro600/ESPHomeRemote/master/docs/bilder/fotos/remote-menue.jpg" alt="Menu" title="Menu" width="13%">
-  <br><sub>Short clips and photos of the real remote (no sound). All photos: <a href="https://github.com/Aggro600/ESPHomeRemote/blob/master/docs/guide.md#more-pictures">More pictures</a>.</sub>
+  <img src="https://raw.githubusercontent.com/Aggro600/ESPHomeRemote/master/docs/bilder/fotos/remote-touchpad.jpg" alt="Touchpad" title="Touchpad" width="13%">
+  <img src="https://raw.githubusercontent.com/Aggro600/ESPHomeRemote/master/docs/bilder/fotos/remote-musik.jpg" alt="Music" title="Music" width="13%">
+  <img src="https://raw.githubusercontent.com/Aggro600/ESPHomeRemote/master/docs/bilder/fotos/remote-display-aus.jpg" alt="Display off" title="Display off" width="13%">
+  <br><sub>Short clips and photos of the real remote (no sound).</sub>
 </p>
 
 ---
