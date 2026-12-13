@@ -10137,6 +10137,56 @@ Object.defineProperties(EsphomeremoteKonfigurator.prototype, Object.getOwnProper
 // ===========================================================================
 const IRC_QUELLEN = { eigen: ["Meine Codes", "mdi:account-star-outline"], flipper: ["Flipper", "mdi:dolphin"], harmony: ["Harmony", "mdi:remote-tv"] };
 const irId = (v) => (/^\d+$/.test(String(v)) ? Number(v) : String(v));   // Flipper: Zahl, Harmony "h…", eigene "e…"
+// Import-Dateien fuer Meine Codes (2026-12-13) -> [{name, codes:[{name, raw,f | proto,addr,cmd}]}]
+//  - eigener Export (type esphomeremote-ircodes, geraete[])
+//  - Original-Firmware/OpenRemote Studio: JSON "format": "OpenRemote Device" (device.commands[].ir) bzw. devices[]
+//  - Flipper-.ir (Textformat, wie die Original-Firmware sie auf der SD unter /devices/ ablegt)
+const IR_MAX_RAW = 1200;
+// wie PROTOKOLLE in irdb.py (key_config/ir_encoders.h kann sie selbst kodieren)
+const IR_SENDBAR = ["NEC", "NECext", "NEC1", "NEC5", "Onkyo", "NEC42", "NEC42ext", "SIRC", "SIRC15", "SIRC20", "RC5", "RC5X", "RC6", "Samsung32", "Kaseikyo", "Panasonic", "Denon", "Pioneer", "RCA", "JVC"];
+function irFlipperHex(v) {   // "49 00 00 00" -> 0x49 (Bytes little-endian), Zahl bleibt Zahl
+  if (typeof v === "number") return v;
+  const t = String(v ?? "0").trim().split(/\s+/);
+  if (t.length <= 1) return parseInt(t[0] || "0", 16) || 0;
+  return t.slice(0, 4).reduce((a, b, i) => a + (parseInt(b, 16) || 0) * 256 ** i, 0);
+}
+function irSignal(name, ir) {   // ein Signal (Flipper-Felder) -> Code oder Code ohne raw/proto (= nicht unterstuetzt)
+  const n = String(name || "Code").slice(0, 40);
+  const typ = String(ir.type || (ir.data || ir.raw ? "raw" : "parsed")).toLowerCase();
+  if (typ === "raw") {
+    const werte = (Array.isArray(ir.data) ? ir.data : String(ir.data || ir.raw || "").trim().split(/[\s,]+/)).map(Number).filter((w) => Number.isFinite(w) && w !== 0);
+    const raw = werte.map((w, i) => (i % 2 ? -Math.abs(Math.round(w)) : Math.abs(Math.round(w))));
+    return raw.length && raw.length <= IR_MAX_RAW ? { name: n, raw, f: Math.round(Number(ir.frequency) || 38000) } : { name: n };
+  }
+  const proto = String(ir.protocol || "").trim();
+  if (!IR_SENDBAR.includes(proto)) return { name: n };
+  return { name: n, proto, addr: irFlipperHex(ir.address), cmd: irFlipperHex(ir.command) };
+}
+function irDateiGeraete(txt, fname = "") {
+  const basis = String(fname).replace(/\.[^.]*$/, "") || "Import";
+  const kopf = txt.trimStart();
+  if (kopf.startsWith("{") || kopf.startsWith("[")) {
+    const x = JSON.parse(txt);
+    if (Array.isArray(x.geraete)) return x.geraete;   // eigener Export
+    const devs = Array.isArray(x) ? x : x.devices || (x.device ? [x.device] : x.commands ? [x] : []);
+    if (!devs.length) throw new Error("keine Geräte in der Datei");
+    return devs.map((d) => ({ name: d.name || basis, codes: (d.commands || []).filter((c) => c.ir || c.data).map((c) => ({ ...irSignal(c.name, c.ir || c), quelle: "OpenRemote" })) }));
+  }
+  if (!/^\s*(Filetype|name)\s*:/m.test(txt)) throw new Error("weder JSON noch Flipper-.ir");
+  const codes = [];
+  let cur = null;
+  const fertig = () => { if (cur?.name) codes.push({ ...irSignal(cur.name, cur), quelle: "Flipper-.ir" }); };
+  for (const z of txt.split(/\r?\n/)) {
+    const zl = z.trim();
+    if (!zl || zl.startsWith("#")) continue;
+    const i = zl.indexOf(":");
+    if (i < 0) continue;
+    const k = zl.slice(0, i).trim(), v = zl.slice(i + 1).trim();
+    if (k === "name") { fertig(); cur = { name: v }; } else if (cur) cur[k] = v;
+  }
+  fertig();
+  return [{ name: basis, codes }];
+}
 const ircCode = (b) => (b.raw ? { raw: b.raw.slice(), f: b.f || 38000 } : { proto: b.proto, addr: b.addr, cmd: b.cmd });
 const ircText = (c) => (c.raw ? `roh · ${c.raw.length} Werte · ${Math.round((c.f || 38000) / 1000)} kHz` : `${IR_NAMEN[c.proto] || c.proto} ${hex(c.addr)}/${hex(c.cmd)}`);
 const ircGleich = (a, b) => JSON.stringify(ircCode(a)) === JSON.stringify(ircCode(b));
@@ -10230,7 +10280,7 @@ const IrCodesTab = {
         <button class="btn small primary" data-a="ic_gneu"><ha-icon icon="mdi:plus"></ha-icon>Gerät</button>
         <button class="btn small" data-a="ic_sammeln" title="IR-Codes aus den Tastenbelegungen aller Remotes übernehmen (angelernte und eingetippte)"><ha-icon icon="mdi:tray-arrow-down"></ha-icon>Aus Tasten sammeln</button>
         <button class="btn small" data-a="ic_export"><ha-icon icon="mdi:export"></ha-icon>Exportieren</button>
-        <label class="btn small" style="cursor:pointer"><ha-icon icon="mdi:import"></ha-icon>Importieren<input type="file" accept=".json,application/json" data-icimp hidden></label></div>
+        <label class="btn small" style="cursor:pointer"><ha-icon icon="mdi:import"></ha-icon>Importieren<input type="file" accept=".json,.ir,application/json" multiple data-icimp hidden></label></div>
       ${geraete || `<div class="leer"><ha-icon icon="mdi:remote"></ha-icon>Noch keine eigenen Codes.<br>Lege ein Gerät an und lerne Tasten deiner Original-Fernbedienung an – oder übernimm Codes aus der Suche oder aus deinen Tasten.</div>`}`;
   },
 
@@ -10384,20 +10434,27 @@ const IrCodesTab = {
       this._hass.callWS({ type: "esphomeremote/irdb_auto", quelle: t.dataset.icauto, an: t.checked }).then((st) => { d.st = st; this._render(); });
       return true;
     }
-    if (t.dataset.icimp != null && t.files?.[0]) {
-      t.files[0].text().then((txt) => {
-        let n = 0;
-        try {
-          const x = JSON.parse(txt);
-          for (const g of x.geraete || []) {
-            const gi = this._ircGeraet(String(g.name || "Import"));
-            for (const c of g.codes || []) if ((Array.isArray(c.raw) && c.raw.length) || c.proto) n += this._ircAblegen(gi, c.name, c, c.quelle || "Import") ? 1 : 0;
-          }
-          this.s.msg = { text: `${n} Codes importiert.` };
-          if (n) this._ircSpeichern();
-        } catch (err) { this.s.msg = { err: true, text: `Keine gültige Datei: ${err.message}` }; }
+    if (t.dataset.icimp != null && t.files?.length) {
+      // Eigener JSON-Export, .ir der Original-Firmware (OpenRemote-Device-JSON) oder Flipper-.ir - auch mehrere auf einmal
+      Promise.all([...t.files].map((f) => f.text().then((txt) => [f.name, txt]))).then((dateien) => {
+        let n = 0, aus = 0;
+        const fehler = [];
+        for (const [fname, txt] of dateien) {
+          try {
+            for (const g of irDateiGeraete(txt, fname)) {
+              const gi = this._ircGeraet(String(g.name || "Import"));
+              for (const c of g.codes || []) {
+                if ((Array.isArray(c.raw) && c.raw.length) || c.proto) n += this._ircAblegen(gi, c.name, c, c.quelle || "Import") ? 1 : 0;
+                else aus++;
+              }
+            }
+          } catch (err) { fehler.push(`${fname}: ${err.message}`); }
+        }
+        this.s.msg = { err: !!fehler.length && !n, text: `${n} Codes importiert.${aus ? ` ${aus} übersprungen (Format nicht unterstützt).` : ""}${fehler.length ? ` Nicht lesbar: ${fehler.join("; ")}` : ""}` };
+        if (n) this._ircSpeichern();
         this._render();
       });
+      t.value = "";
       return true;
     }
     return false;

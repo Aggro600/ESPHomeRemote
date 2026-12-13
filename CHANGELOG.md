@@ -1,5 +1,15 @@
 # What's new · Was ist neu
 
+## 2026.12.13.1 (2026-12-13)
+
+- **Import IR codes from the original firmware:** IR codes › My codes › Import now also takes .ir files – device exports from the OpenRemote app (JSON, learned raw signals and protocol codes) and Flipper .ir files, several at once. Each file becomes a device in My codes; protocols the remote cannot send are skipped and counted.
+
+<details><summary>Deutsch</summary>
+
+- **IR-Codes aus der Original-Firmware importieren:** IR-Codes › Meine Codes › Importieren nimmt jetzt auch .ir-Dateien – Geräte-Exporte der OpenRemote-App (JSON, angelernte Rohsignale und Protokoll-Codes) und Flipper-.ir-Dateien, auch mehrere auf einmal. Jede Datei wird ein Gerät in Meine Codes; nicht sendbare Protokolle werden übersprungen und gezählt.
+
+</details>
+
 ## 2026.12.11.1 (2026-12-11)
 
 - **Keys held while waking up:** a key pressed and held during start-up now counts as "held" (before it always counted as short, e.g. "Close app" became a plain Back)
