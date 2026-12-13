@@ -2220,6 +2220,23 @@ class EsphomeremoteKonfigurator extends HTMLElement {
     if (t.dataset.btm != null) return this._btModus(t);
     if (this._gestenChange(t)) return this._render();
     if (this._dockChange(t)) return this._render();
+    if (t.dataset.irimp != null && t.files?.length && this.s.modal?.type === "irdb") {   // .ir-Datei im Dialog "Aus IR-Datenbank"
+      const m = this.s.modal, files = [...t.files];
+      t.value = "";
+      this._ircImport(files).then(({ e, gis, msg }) => {
+        if (this.s.modal !== m) return;
+        m.fehler = msg.err ? msg.text : null;
+        this.s.msg = msg;
+        if (gis.length === 1) {   // ein Geraet: gleich die Befehle zeigen
+          const g = e.geraete[gis[0]];
+          m.dev = { id: `e${gis[0]}`, q: "eigen", k: "Meine Codes", m: "", n: g.name, befehle: (g.codes || []).map((c) => ({ name: c.name, ...ircCode(c), ok: true })) };
+          m.devId = `e${gis[0]}`;
+        } else if (gis.length) { m.quelle = "eigen"; m.q = ""; m.res = null; m.dev = null; }
+        this._render();
+        if (gis.length > 1) setTimeout(() => this._irSuchen().then(() => this._render()), 900);   // nach _ircSpeichern (400 ms)
+      });
+      return;
+    }
     if (this._ircChange(t)) return this._render();
     if (this._irChange(t)) return this._render();
     if (this._btChange(t)) return this._render();
@@ -4897,7 +4914,8 @@ const IrEditor = {
     // IR-Datenbank durchsuchen
     const st = m.st;
     let inhalt;
-    if (!st?.installiert) inhalt = this._irDbStatusHtml(st);
+    const imp = `<div class="inl irbtns"><label class="btn small" style="cursor:pointer" title="Geräte-Datei der Original-Firmware/OpenRemote-App, Flipper-.ir oder eigener Export – landet auch in Meine Codes"><ha-icon icon="mdi:file-import-outline"></ha-icon>.ir-Datei importieren …<input type="file" accept=".ir,.json,application/json" multiple data-irimp hidden></label></div>`;
+    if (!st?.installiert) inhalt = imp + this._irDbStatusHtml(st);
     else if (m.dev) {
       const d = m.dev;
       inhalt = `<button class="ent" data-a="ir_zurueck"><ha-icon icon="mdi:arrow-left"></ha-icon><span><b>${esc(d.m ? d.m + " " : "")}${esc(d.n)}</b><small>${esc(d.k)} · ${d.befehle.length} Befehle – Befehl wählen</small></span></button>
@@ -4908,7 +4926,7 @@ const IrEditor = {
     } else {
       const r = m.res;
       const f = m.quelle || "";
-      inhalt = `<input id="irq" type="search" placeholder="Marke, Modell oder Kategorie (z. B. samsung tv) …" value="${esc(m.q || "")}" autocomplete="off">
+      inhalt = `${imp}<input id="irq" type="search" placeholder="Marke, Modell oder Kategorie (z. B. samsung tv) …" value="${esc(m.q || "")}" autocomplete="off">
         <div class="irfilter">${[["", "Alle"], ...Object.entries(IRC_QUELLEN).map(([k, [n]]) => [k, n])].map(([k, n]) => `<button class="chip sm ${f === k ? "on" : ""}" data-a="ir_filter" data-q="${k}">${esc(n)}</button>`).join("")}</div>
         ${this._irDbStatusHtml(st)}
         <div class="list">${r ? r.treffer.map((t) => `<button class="ent" data-a="ir_dev" data-id="${esc(String(t.id))}"><ha-icon icon="${IRC_QUELLEN[t.q]?.[1] || "mdi:remote"}"></ha-icon>
@@ -10217,6 +10235,31 @@ const IrCodesTab = {
       this._ircPoll();
     }, 1200);
   },
+  // Dateien importieren (2026-12-13): eigener JSON-Export, .ir der Original-Firmware (OpenRemote-Device-JSON) oder
+  // Flipper-.ir, auch mehrere auf einmal. Landet in Meine Codes; Rueckgabe mit den betroffenen Geraeten (Index).
+  async _ircImport(files) {
+    const e = await this._ircEigen();
+    let n = 0, aus = 0;
+    const fehler = [], gis = [], doppelt = [];
+    for (const f of files) {
+      try {
+        const txt = await f.text();
+        for (const g of irDateiGeraete(txt, f.name)) {
+          const gi = this._ircGeraet(String(g.name || "Import"));
+          if (!gis.includes(gi)) gis.push(gi);
+          for (const c of g.codes || []) {
+            if (!((Array.isArray(c.raw) && c.raw.length) || c.proto)) { aus++; continue; }
+            if (this._ircAblegen(gi, c.name, c, c.quelle || "Import")) { n++; continue; }
+            const da = e.geraete[gi].codes.find((x) => ircGleich(x, c));   // gleiches Signal schon da (z. B. falsch angelernt)
+            if (da && da.name !== c.name) doppelt.push(`„${c.name}“ = „${da.name}“`);
+          }
+        }
+      } catch (err) { fehler.push(`${f.name}: ${err.message}`); }
+    }
+    if (n) this._ircSpeichern();
+    const neu = n ? `${n} Codes in Meine Codes importiert.` : gis.length ? "Codes waren schon in Meine Codes." : "Keine Codes importiert.";
+    return { e, gis, msg: { err: !!fehler.length && !gis.length, text: `${neu}${aus ? ` ${aus} übersprungen (Format nicht unterstützt).` : ""}${doppelt.length ? ` Gleiches Signal, nur einmal übernommen: ${doppelt.join(", ")}.` : ""}${fehler.length ? ` Nicht lesbar: ${fehler.join("; ")}` : ""}` } };
+  },
   _ircSpeichern() {
     clearTimeout(this._ircSpT);
     this._ircSpT = setTimeout(async () => {
@@ -10435,25 +10478,7 @@ const IrCodesTab = {
       return true;
     }
     if (t.dataset.icimp != null && t.files?.length) {
-      // Eigener JSON-Export, .ir der Original-Firmware (OpenRemote-Device-JSON) oder Flipper-.ir - auch mehrere auf einmal
-      Promise.all([...t.files].map((f) => f.text().then((txt) => [f.name, txt]))).then((dateien) => {
-        let n = 0, aus = 0;
-        const fehler = [];
-        for (const [fname, txt] of dateien) {
-          try {
-            for (const g of irDateiGeraete(txt, fname)) {
-              const gi = this._ircGeraet(String(g.name || "Import"));
-              for (const c of g.codes || []) {
-                if ((Array.isArray(c.raw) && c.raw.length) || c.proto) n += this._ircAblegen(gi, c.name, c, c.quelle || "Import") ? 1 : 0;
-                else aus++;
-              }
-            }
-          } catch (err) { fehler.push(`${fname}: ${err.message}`); }
-        }
-        this.s.msg = { err: !!fehler.length && !n, text: `${n} Codes importiert.${aus ? ` ${aus} übersprungen (Format nicht unterstützt).` : ""}${fehler.length ? ` Nicht lesbar: ${fehler.join("; ")}` : ""}` };
-        if (n) this._ircSpeichern();
-        this._render();
-      });
+      this._ircImport([...t.files]).then((r) => { this.s.msg = r.msg; this._render(); });
       t.value = "";
       return true;
     }

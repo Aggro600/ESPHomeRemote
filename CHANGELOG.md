@@ -1,5 +1,17 @@
 # What's new · Was ist neu
 
+## 2026.12.13.2 (2026-12-13)
+
+- **Import an .ir file right at the key:** the „From IR database …“ dialog now has an „Import .ir file …“ button – pick the file, the device opens right away, tap a command. The codes are also added to My codes.
+- The import now reports commands with identical signals (e.g. keys learned wrongly in the original app) instead of merging them silently.
+
+<details><summary>Deutsch</summary>
+
+- **.ir-Datei direkt an der Taste importieren:** im Dialog „Aus IR-Datenbank …“ gibt es jetzt den Knopf „.ir-Datei importieren …“ – Datei wählen, das Gerät öffnet sich sofort, Befehl antippen. Die Codes landen zusätzlich in Meine Codes.
+- Der Import meldet Befehle mit identischem Signal (z. B. falsch angelernte Tasten in der Original-App), statt sie still zusammenzufassen.
+
+</details>
+
 ## 2026.12.13.1 (2026-12-13)
 
 - **Import IR codes from the original firmware:** IR codes › My codes › Import now also takes .ir files – device exports from the OpenRemote app (JSON, learned raw signals and protocol codes) and Flipper .ir files, several at once. Each file becomes a device in My codes; protocols the remote cannot send are skipped and counted.
