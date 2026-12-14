@@ -1,5 +1,15 @@
 # What's new · Was ist neu
 
+## 2026.12.14.1 (2026-12-14)
+
+Now also runs on the OMOTE Rev5 and with the Adafruit display. New under Settings › Hardware (configurator) and Maintenance & tests › Hardware (remote): display BuyDisplay/Adafruit, takes effect immediately – emergency: hold Red + Blue for 5 s. With the Adafruit display, a strict check against ghost touches. The microphone is detected automatically after start; without one (Rev5) voice search, assistant and music spectrum are off and the microphone key shows a notice. These hardware values are never synced and are not copied to new remotes. README: table "Supported hardware".
+
+<details><summary>Deutsch</summary>
+
+Läuft jetzt auch auf der OMOTE Rev5 und mit dem Adafruit-Display. Neu unter Einstellungen › Hardware (Konfigurator) bzw. Wartung & Tests › Hardware (Remote): Display BuyDisplay/Adafruit, wirkt sofort – Notfall: Rot + Blau 5 s halten. Beim Adafruit-Display strenge Prüfung gegen Geistertipps. Das Mikrofon wird nach dem Start automatisch erkannt; ohne Mikrofon (Rev5) sind Sprachsuche, Assistent und Musik-Spektrum aus und die Mikrofon-Taste zeigt einen Hinweis. Diese Hardware-Werte laufen im Abgleich nie mit und werden nicht auf neue Remotes kopiert. README: Tabelle „Unterstützte Hardware“.
+
+</details>
+
 ## 2026.12.13.2 (2026-12-13)
 
 - **Import an .ir file right at the key:** the „From IR database …“ dialog now has an „Import .ir file …“ button – pick the file, the device opens right away, tap a command. The codes are also added to My codes.

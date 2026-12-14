@@ -31,6 +31,14 @@ class FT63X6Touchscreen final : public Touchscreen, public i2c::I2CDevice {
   int16_t wisch_dx() const { return this->w_dx_; }
   int16_t wisch_dy() const { return this->w_dy_; }
   uint32_t wisch_ms() const { return this->w_ms_; }
+  // Strenge Pruefung gegen Geistertipps (2026-12-14, Adafruit-Display 2770 / CH280QV10-CT, wie die
+  // OpenRemote-Firmware ab 3.20/3.21): jede Messung wird sofort noch einmal gelesen und zaehlt nur, wenn beide
+  // gleich sind; ein neuer Tipp zaehlt erst, wenn die naechste Abfrage ihn an fast derselben Stelle bestaetigt.
+  // Kostet eine Abfrage (10 ms) Verzoegerung beim Aufsetzen. Wird aus der YAML gesetzt, kein gespeicherter Zeiger.
+  void set_streng(bool streng) { this->streng_ = streng; this->kandidat_ = false; }
+  bool streng() const { return this->streng_; }
+  uint8_t chip_id() const { return this->chip_id_; }
+  uint32_t verworfen() const { return this->verworfen_; }   // Geistertipps, die die strenge Pruefung abgefangen hat
 
  protected:
   void hard_reset_();
@@ -65,6 +73,11 @@ class FT63X6Touchscreen final : public Touchscreen, public i2c::I2CDevice {
   int16_t w_dx_{0}, w_dy_{0};
   uint32_t w_ms_{0};
   void weg_merken_(uint16_t x, uint16_t y);
+  bool streng_{false};
+  bool kandidat_{false};
+  uint16_t kx_{0}, ky_{0};
+  uint8_t chip_id_{0};
+  uint32_t verworfen_{0};
 };
 
 }  // namespace esphome::ft63x6

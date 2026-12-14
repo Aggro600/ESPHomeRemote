@@ -995,6 +995,8 @@ class KonfigData:
         else:
             self.data["devices"][dev] = {"config": self.start_config(), "enabled": True}   # an, s. load()
             werte = self.data.get("einst_standard") or EINST_STANDARD
+        from .sync import ohne_geraet
+        werte = ohne_geraet(werte)   # Display/Mikrofon haengen an der Hardware der neuen Remote (2026-12-14)
         await self.store.async_save(self.data)
         self.announce(dev)
         if werte:   # Einstellungen der Vorlage bzw. die Standard-Einstellungen
@@ -1876,7 +1878,8 @@ async def ws_einst_standard(hass: HomeAssistant, connection: websocket_api.Activ
     if msg["device"] not in kd.devices:
         connection.send_error(msg["id"], "unknown_device", "Unbekannte Remote")
         return
-    kd.data["einst_standard"] = kd.einst_werte(msg["device"])[0]
+    from .sync import ohne_geraet
+    kd.data["einst_standard"] = ohne_geraet(kd.einst_werte(msg["device"])[0])
     await kd.store.async_save(kd.data)
     connection.send_result(msg["id"], {"einst_standard": kd.data["einst_standard"]})
 
@@ -1892,7 +1895,8 @@ async def ws_werk_speichern(hass: HomeAssistant, connection: websocket_api.Activ
     if dev not in kd.devices:
         connection.send_error(msg["id"], "unknown_device", "Unbekannte Remote")
         return
-    kd.data["werk"] = {"config": copy.deepcopy(kd.data["devices"][dev]["config"]), "einst": kd.einst_werte(dev)[0],
+    from .sync import ohne_geraet
+    kd.data["werk"] = {"config": copy.deepcopy(kd.data["devices"][dev]["config"]), "einst": ohne_geraet(kd.einst_werte(dev)[0]),
                        "quelle": dev, "zeit": dt_util.utcnow().isoformat()}
     kd.data["einst_standard"] = kd.data["werk"]["einst"]   # neue Remotes starten mit diesen Einstellungen
     await kd.store.async_save(kd.data)

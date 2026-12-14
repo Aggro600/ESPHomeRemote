@@ -31,6 +31,15 @@ NACHTRAG_AUS = ("einst:nur_ble", "einst:linkshaender", "einst:x_rechts", "einst:
 MAX_GEMELDET = 6
 # Einstellungen, die die Firmware nicht mehr kennt (stehen noch im gemeldeten Stand alter Remotes)
 VERALTET = ("kb_ziffern",)
+# Hardware der einzelnen Remote (2026-12-14): Display BuyDisplay/Adafruit, Mikrofon da oder nicht (Rev5/Rev6). Haengt am
+# Geraet, nicht an der Person - laeuft im Abgleich nie mit und wird nicht auf neue Remotes kopiert (KonfigData.geraet_dazu,
+# Werkseinstellung, Standard-Einstellungen). mic_erkannt meldet nur das Ergebnis der Erkennung.
+GERAET = ("hw_display", "hw_mic", "mic_erkannt")
+
+
+def ohne_geraet(werte: dict) -> dict:
+    """Einstellungen ohne die Hardware-Werte der einzelnen Remote (zum Kopieren auf andere Remotes)."""
+    return {k: v for k, v in (werte or {}).items() if k not in GERAET}
 LOG_MAX = 30
 
 
@@ -128,7 +137,7 @@ class Sync:
 
     # ---- Einstellungen ----
     def _filtern(self, werte: dict) -> dict:
-        return {k: v for k, v in werte.items() if self.mit("einst:" + k) and k not in VERALTET}
+        return {k: v for k, v in werte.items() if self.mit("einst:" + k) and k not in VERALTET and k not in GERAET}
 
     async def einst_weiter(self, dev: str, werte: dict, quelle: str = "Konfigurator") -> list[str]:
         werte = self._filtern(werte)
@@ -223,7 +232,7 @@ class Sync:
             ziel = {"disp_bri": "disp", "kbd_bri": "kbd"}.get(k)
             if ziel and licht is not None and all(licht._automatik(x, ziel) for x in devs):
                 continue   # stellt der Lichtsensor je Raum (s. an_remote_geaendert)
-            if k in VERALTET:
+            if k in VERALTET or k in GERAET:
                 continue
             vals = {x: alle[x].get(k) for x in devs}
             if len({json.dumps(v) for v in vals.values()}) > 1:

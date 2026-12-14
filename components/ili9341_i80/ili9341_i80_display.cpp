@@ -162,6 +162,13 @@ void ILI9341I80Display::setup() {
   }
 }
 
+void ILI9341I80Display::farben_umkehren(bool invert) {
+  this->invert_colors_ = invert;
+  if (this->io_handle_ == nullptr) return;   // noch vor setup(): gilt dort
+  esp_lcd_panel_io_tx_param(this->io_handle_, invert ? ILI9XXX_INVON : ILI9XXX_INVOFF, nullptr, 0);
+  ESP_LOGI(TAG, "Farben %s", invert ? "umgekehrt (BuyDisplay)" : "normal (Adafruit)");
+}
+
 void ILI9341I80Display::write_init_sequence_() {
   // Same {cmd, len|delay-flag, args...} encoding ili9xxx uses: bit 0x80 of
   // the length byte means "no data, then wait ~120ms" for SLPOUT/DISPON.

@@ -53,6 +53,7 @@
 #include "esphome/core/hal.h"
 #include <algorithm>
 #include <cstdlib>
+#include <cstring>
 
 // Registers
 // Reference: https://focuslcds.com/content/FT6236.pdf
@@ -90,6 +91,7 @@ void FT63X6Touchscreen::setup() {
     this->y_raw_max_ = this->display_->get_native_height();
   }
   uint8_t chip_id = this->read_byte_(FT63X6_ADDR_CHIP_ID);
+  this->chip_id_ = chip_id;
   if (chip_id != 0) {
     ESP_LOGI(TAG, "FT6336U touch driver started chipid: %d", chip_id);
   } else {
@@ -124,7 +126,24 @@ void FT63X6Touchscreen::update_touches() {
   // bis zu 9 einzelne Transaktionen je Abfrage.
   const uint32_t jetzt = millis();
   uint8_t d[13];
-  const bool ok = this->read_register(FT63X6_ADDR_TD_STATUS, d, sizeof(d)) == i2c::ERROR_OK;
+  bool ok = this->read_register(FT63X6_ADDR_TD_STATUS, d, sizeof(d)) == i2c::ERROR_OK;
+  if (ok && this->streng_ && (d[0] & 0x0F) != 0) {
+    // Sofort noch einmal lesen: ein Stoergeraeusch auf dem Bus wiederholt sich nicht Byte fuer Byte, ein Finger
+    // bewegt sich in den paar Mikrosekunden nicht. Verglichen werden Anzahl und erster Punkt (5 Byte).
+    bool gleich = false;
+    for (uint8_t versuch = 0; versuch < 5 && ok && !gleich; versuch++) {
+      uint8_t e[13];
+      ok = this->read_register(FT63X6_ADDR_TD_STATUS, e, sizeof(e)) == i2c::ERROR_OK;
+      if (!ok)
+        break;
+      gleich = memcmp(d, e, 5) == 0;
+      memcpy(d, e, sizeof(d));
+    }
+    if (!gleich) {
+      ok = false;   // wie ein Lesefehler: ein laufender Tipp wird kurz gehalten, ein neuer zaehlt nicht
+      this->verworfen_++;
+    }
+  }
   uint8_t touches = ok ? (d[0] & 0x0F) : 0;
   if (touches == 0x0F)
     touches = 0;
@@ -145,6 +164,18 @@ void FT63X6Touchscreen::update_touches() {
       ESP_LOGW(TAG, "Reporting a (0,0) touch on %d", touch_id);
       continue;
     }
+    if (gueltig == 0 && !this->aktiv_ && this->streng_) {
+      // Neuer Tipp: erst zaehlen, wenn die naechste Abfrage ihn an fast derselben Stelle (12 px) bestaetigt
+      if (!this->kandidat_ || abs((int) x - (int) this->kx_) > 12 || abs((int) y - (int) this->ky_) > 12) {
+        if (this->kandidat_)
+          this->verworfen_++;
+        this->kandidat_ = true;
+        this->kx_ = x;
+        this->ky_ = y;
+        return;
+      }
+      this->kandidat_ = false;
+    }
     if (gueltig == 0) {
       if (!this->aktiv_) {
         this->aktiv_ = true;
@@ -164,8 +195,13 @@ void FT63X6Touchscreen::update_touches() {
     gueltig++;
     this->add_raw_touch_position_(touch_id, x, y, p[4]);
   }
-  if (!this->aktiv_)
+  if (!this->aktiv_) {
+    if (gueltig == 0 && this->kandidat_) {   // unbestaetigter Einzelpunkt = Geistertipp
+      this->kandidat_ = false;
+      this->verworfen_++;
+    }
     return;
+  }
   this->abfragen_++;
   if (gueltig > 0) {
     this->zuletzt_ms_ = jetzt;

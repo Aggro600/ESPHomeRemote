@@ -61,6 +61,16 @@ inline void einrichten() {
     const bool neu = v == 2 || (v == 0 && strcmp(tk_cfg->wurzel()["sprache"] | "de", "de") != 0);
     if (neu != vorher) App.scheduler.set_timeout(tk_cfg, "neustart", 3000, []() { global_preferences->sync(); App.safe_reboot(); });
   });
+  // Hardware-Variante (2026-12-14, esphomeremote-hardware.h): je Remote, laeuft im Abgleich nie mit (sync.py GERAET).
+  // Display sofort umschalten; mic_erkannt ist nur eine Meldung an den Konfigurator (Ergebnis der Erkennung).
+  t->einst_feld("hw_display", false, []() { return (int) hw_display->value(); }, [](int v) { hw::display_setzen(v, true); });
+  t->einst_feld("hw_mic", false, []() { return (int) hw_mic->value(); }, [](int v) {
+    v = v < 0 || v > 2 ? 0 : v;
+    if (hw_mic->value() == v) return;
+    hw_mic->value() = v;
+    if (v == 0) { mic_erkannt->value() = 0; hw_mic_test->execute(3); }
+  });
+  t->einst_feld("mic_erkannt", false, []() { return (int) mic_erkannt->value(); }, [](int) {});
 #undef EINST_B
 #undef EINST_I
   // Nur Bluetooth (WLAN aus): liegt im HA-Link (ha_tunnel), nicht in einem global
@@ -70,6 +80,7 @@ inline void einrichten() {
   // Wirkung wie beim Umschalten auf der Remote: Seiten auffrischen (apply_*), dazu was die Seiten nicht erledigen
   t->einst_angewendet = []() {
     einstellungen::auffrischen();
+    hw_anzeigen->execute();
     // Tastenlicht nur bei Display an einschalten - der Abgleich kommt oft im Hintergrund (Display aus, Tasten leuchteten)
     if (kbd_light_on->value() && !disp_off->value()) button_backlight->turn_on().perform();
     else if (!kbd_light_on->value()) button_backlight->turn_off().perform();

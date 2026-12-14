@@ -369,13 +369,13 @@
 {
 "k": "btn",
 "obj": "ps_nurble_btn",
-"name": "Nur Bluetooth",
+"name": "Dock-Betrieb",
 "wert": "ps_nurble_lbl"
 },
 {
 "k": "lbl",
 "wert": "ps_nurble_h",
-"text": "WLAN bleibt aus, Home Assistant, Bilder und Sprache laufen über Bluetooth. Für Updates schaltet das Wartungsfenster das WLAN kurz ein."
+"text": "AN: Tasten, Befehle, Bilder und Stand gehen per Funk übers Dock, das WLAN bleibt aus. Es kommt nur als Ausweg: kein Dock erreicht, Sprache, Update. Bluetooth nur zu Fernseher/Streamer, wenn das Dock es nicht kann. AUS: alles über das eigene WLAN."
 },
 {
 "k": "btn",
@@ -783,6 +783,16 @@
 "name": "AN: Beim Aktivitätswechsel bleibt die bisherige Verbindung bestehen (geparkt). Kein Neuladen von Videos beim Wechseln, zurück ist sofort da. Im Tiefschlaf wird trotzdem getrennt."
 },
 {
+"k": "btn",
+"obj": "bt_weg_btn",
+"name": "Über das Dock",
+"wert": "bt_weg_lbl"
+},
+{
+"k": "hint",
+"wert": "h_bt_weg"
+},
+{
 "k": "hdr",
 "name": "MAUS (TOUCHPAD)"
 },
@@ -798,7 +808,7 @@
 {
 "k": "btn",
 "obj": "maus_dpad_btn",
-"name": "Steuerkreuz als Maus",
+"name": "Tasten in Touchpad & Tastatur",
 "wert": "maus_dpad_lbl"
 },
 {
@@ -1095,6 +1105,30 @@
 {
 "k": "hint",
 "wert": "h_sd_tile"
+},
+{
+"k": "hdr",
+"name": "HARDWARE"
+},
+{
+"k": "btn",
+"obj": "hw_disp_btn",
+"name": "Display",
+"wert": "hw_disp_lbl"
+},
+{
+"k": "hint",
+"wert": "h_hwdisp"
+},
+{
+"k": "btn",
+"obj": "hw_mic_btn",
+"name": "Mikrofon",
+"wert": "hw_mic_lbl"
+},
+{
+"k": "hint",
+"wert": "h_hwmic"
 },
 {
 "k": "hdr",

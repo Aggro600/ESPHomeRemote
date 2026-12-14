@@ -2210,5 +2210,20 @@
 "→ nach „Abdunkeln nach“": "→ after “Dim after”",
 "◀ ▶ ändern um": "◀ ▶ change by",
 "Fehler: keine Verbindung zu HA unter": "Error: no connection to HA at",
-"(Versuch": "(attempt"
+"(Versuch": "(attempt",
+"HARDWARE": "HARDWARE",
+"FEHLT": "MISSING",
+"Vorhanden": "Present",
+"Nicht vorhanden": "Not present",
+"Auto: fehlt": "Auto: missing",
+"Auto: gefunden": "Auto: found",
+"Auto": "Auto",
+"Display: ": "Display: ",
+"Mikrofon: ": "Microphone: ",
+"Diese Remote hat kein Mikrofon": "This remote has no microphone",
+"Der Fernseher hat das Mikrofon angefordert - diese Remote hat aber keins.": "The TV asked for the microphone - but this remote has none.",
+"Adafruit 2770 (OMOTE Rev5, ältere Rev6): normale Farben, strenge Prüfung gegen Geistertipps.": "Adafruit 2770 (OMOTE Rev5, older Rev6): normal colours, strict check against ghost touches.",
+"BuyDisplay ER-TFT028A2-4 (Rev6): Farben umgekehrt. Sieht das Bild wie ein Negativ aus, hier umstellen - oder Rot + Blau 5 s halten.": "BuyDisplay ER-TFT028A2-4 (Rev6): inverted colours. If the picture looks like a negative, switch here - or hold Red + Blue for 5 s.",
+"Sprachsuche, Sprachassistent und Musik-Spektrum nutzen das Mikrofon (nur Rev6 hat eins).": "Voice search, voice assistant and music spectrum use the microphone (only Rev6 has one).",
+"Kein Mikrofon: Sprachsuche, Sprachassistent und Musik-Spektrum sind aus. Rev5 hat keins - bei Rev6 auf Vorhanden stellen.": "No microphone: voice search, voice assistant and music spectrum are off. Rev5 has none - on Rev6 set it to Present."
 }

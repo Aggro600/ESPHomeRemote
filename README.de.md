@@ -183,11 +183,23 @@ genau aus wie das Display.</td>
 
 | | |
 |---|---|
-| 🎛️ **Die Fernbedienung** | **OMOTE / Open Remote, Platine Rev6** (ESP32-S3) – Hardware: [OMOTE-Hardware](https://github.com/OMOTE-Community/OMOTE-Hardware). Platinen gibt es manchmal im [Discord](https://discord.com/invite/5PnYFAsKsG) (Kanal buy/sell). |
+| 🎛️ **Die Fernbedienung** | **OpenRemote Rev6** oder **OMOTE Rev5** (beide ESP32-S3), mit **BuyDisplay**- oder **Adafruit**-Display – Hardware: [OMOTE-Hardware](https://github.com/OMOTE-Community/OMOTE-Hardware), [OpenRemote-Hardware](https://github.com/LORDSn1per/OpenRemote-Hardware). Platinen gibt es manchmal im [Discord](https://discord.com/invite/5PnYFAsKsG) (Kanal buy/sell). Welche Variante was kann: [Unterstützte Hardware](#unterstützte-hardware). |
 | 🏠 **Home Assistant** | **OS oder Supervised**, 2026.9 oder neuer, mit dem Add-on **ESPHome Device Builder** (ESPHome **2026.11** oder neuer) und **[HACS](https://hacs.xyz)**. Container oder Core geht auch, dann baust und flashst du die Firmware aber selbst mit ESPHome – die Integration sagt es dir beim Hinzufügen. |
 | 🔌 **Fürs erste Aufspielen** | Ein **USB-C-Datenkabel** (kein reines Ladekabel) und ein PC mit **Chrome oder Edge**. |
 | 📶 **WLAN** | Ein **2,4-GHz**-Netz (5 GHz kann der ESP32 nicht). |
 | 🧲 **Dockingstation** | *Optional.* Original-Dock oder ein beliebiger ESP32 – siehe [Anleitung › Dockingstation](https://github.com/Aggro600/ESPHomeRemote/blob/master/docs/anleitung.md#dockingstation-optional). |
+
+### Unterstützte Hardware
+
+| Platine | Display | Läuft? | Hinweise |
+|---|---|---|---|
+| **OpenRemote Rev6** | BuyDisplay ER-TFT028A2-4 | ✅ | Standard. Alles geht, auch Sprache und Laden im Dock. |
+| **OpenRemote Rev6** | Adafruit 2770 | ✅ | Im Konfigurator *Einstellungen › Hardware › Display* auf **Adafruit** stellen – dann mit Schutz gegen Geistertipps. |
+| **OMOTE Rev5** | Adafruit 2770 | ✅ | Display wie oben auf **Adafruit**. Kein Mikrofon: Sprachfunktionen blendet die Remote selbst aus. Laden über die Pogo-Pins des Docks braucht den 5-V-Eingang der Rev6. |
+| OMOTE Rev3 / Rev4 | – | ❌ | ESP32-PICO ohne PSRAM – zu wenig Speicher für diese Firmware. |
+| beliebig | BuyDisplay mit ST7789-Chip | ❌ | Anderer Displaychip, noch nicht unterstützt. |
+
+Nach dem ersten Aufspielen startet jede Remote mit dem BuyDisplay. **Sieht das Bild aus wie ein Negativ?** Dann **Rot + Blau 5 Sekunden gleichzeitig halten** – das Display schaltet sofort um. Dasselbe geht an der Remote unter *Einstellungen › Wartung & Tests › Hardware* und im Konfigurator. Ob ein Mikrofon da ist, erkennt die Remote nach dem Start selbst.
 
 ---
 

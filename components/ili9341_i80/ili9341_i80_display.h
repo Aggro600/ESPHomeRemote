@@ -45,6 +45,10 @@ class ILI9341I80Display : public display::DisplayBuffer {
     this->height_ = height;
   }
   void set_invert_colors(bool invert) { this->invert_colors_ = invert; }
+  // Farben zur Laufzeit umkehren (2026-12-14, Displaywahl BuyDisplay/Adafruit): vor setup() setzt das nur den
+  // Startwert, danach geht sofort INVON/INVOFF ans Panel. esp_lcd wartet dabei laufende Farb-Uebertragungen ab.
+  void farben_umkehren(bool invert);
+  bool farben_umgekehrt() const { return this->invert_colors_; }
   void set_mirror_x(bool mirror) { this->mirror_x_ = mirror; }
   void set_mirror_y(bool mirror) { this->mirror_y_ = mirror; }
   void set_bus_frequency(uint32_t hz) { this->pclk_hz_ = hz; }

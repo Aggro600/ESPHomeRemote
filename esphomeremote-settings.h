@@ -58,8 +58,8 @@ inline esphome::menue::EinstRef finden(const std::string &k) {
     {"ps_light_btn", 'b', ps_light_btn, ps_light_lbl, 2},   // power: Leichtschlaf
     {"ps_wfest_btn", 'b', ps_wfest_btn, ps_wfest_lbl, 2},   // power: WLAN-Schnellstart
     {"ps_wfrueh_btn", 'b', ps_wfrueh_btn, ps_wfrueh_lbl, 2},   // power: WLAN früh einschalten
-    {"ps_nurble_btn", 'b', ps_nurble_btn, ps_nurble_lbl, 2},   // power: Nur Bluetooth
-    {"ps_nurble_h", 'i', nullptr, ps_nurble_h, 2},   // power: WLAN bleibt aus, Home Assistant, Bilder und Sprache laufen über Bluetooth. Für Updates schaltet das Wartungsfenster das WLAN kurz ein.
+    {"ps_nurble_btn", 'b', ps_nurble_btn, ps_nurble_lbl, 2},   // power: Dock-Betrieb
+    {"ps_nurble_h", 'i', nullptr, ps_nurble_h, 2},   // power: AN: Tasten, Befehle, Bilder und Stand gehen per Funk übers Dock, das WLAN bleibt aus. Es kommt nur als Ausweg: kein Dock erreicht, Sprache, Update. Bluetooth nur zu Fernseher/Streamer, wenn das Dock es nicht kann. AUS: alles über das eigene WLAN.
     {"ps_bleidle_btn", 'b', ps_bleidle_btn, ps_bleidle_lbl, 2},   // power: BLE-Verbindung langsam
     {"ps_h_ble", 'i', nullptr, ps_h_ble, 2},   // power: Hinweis
     {"ps_bles_sld", 's', ps_bles_sld, ps_bles_lbl, 2},   // power: BLE langsam nach
@@ -124,7 +124,7 @@ inline esphome::menue::EinstRef finden(const std::string &k) {
     {"bt_weg_btn", 'b', bt_weg_btn, bt_weg_lbl, 4},   // ble: Über das Dock
     {"h_bt_weg", 'i', nullptr, h_bt_weg, 4},   // ble: Hinweis
     {"maus_tempo_sld", 's', maus_tempo_sld, maus_tempo_lbl, 4},   // ble: Zeigertempo
-    {"maus_dpad_btn", 'b', maus_dpad_btn, maus_dpad_lbl, 4},   // ble: Steuerkreuz als Maus
+    {"maus_dpad_btn", 'b', maus_dpad_btn, maus_dpad_lbl, 4},   // ble: Tasten in Touchpad & Tastatur
     {"maus_dpad_sld", 's', maus_dpad_sld, maus_dpad_lbl2, 4},   // ble: Tempo Steuerkreuz
     {"maus_zurueck_btn", 'b', maus_zurueck_btn, maus_zurueck_lbl, 4},   // ble: Zurück-Taste
     {"h_maus_dpad", 'i', nullptr, h_maus_dpad, 4},   // ble: Hinweis
@@ -164,6 +164,10 @@ inline esphome::menue::EinstRef finden(const std::string &k) {
     {"h_clean", 'i', nullptr, h_clean, 7},   // service: Hinweis
     {"tile_sd", 'b', tile_sd, nullptr, 7},   // service: SD-Karte
     {"h_sd_tile", 'i', nullptr, h_sd_tile, 7},   // service: Hinweis
+    {"hw_disp_btn", 'b', hw_disp_btn, hw_disp_lbl, 7},   // service: Display
+    {"h_hwdisp", 'i', nullptr, h_hwdisp, 7},   // service: Hinweis
+    {"hw_mic_btn", 'b', hw_mic_btn, hw_mic_lbl, 7},   // service: Mikrofon
+    {"h_hwmic", 'i', nullptr, h_hwmic, 7},   // service: Hinweis
     {"ps_log_btn", 'b', ps_log_btn, ps_log_lbl, 7},   // service: Debug-Modus
     {"ps_h_log", 'i', nullptr, ps_h_log, 7},   // service: Hinweis
     {"testmod_btn", 'b', testmod_btn, testmod_lbl, 7},   // service: Testmodus (immer online)

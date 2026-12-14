@@ -59,7 +59,7 @@ esphome:
   friendly_name: ${friendly_name}
   project:   # Version: setzt tools/release.py, der Konfigurator vergleicht sie mit der Integration (Update-Hinweis)
     name: aggro600.esphomeremote
-    version: "2026.12.13.2"
+    version: "2026.12.14.1"
   # Bringt esp_pm.h fuer die Prozessor-Drosselung mit.
   includes:
     - <esp_flash.h>
@@ -81,6 +81,7 @@ esphome:
     - esphomeremote-battery.h
     - esphomeremote-rmt.h   # IR-Kanaele nur bei Bedarf (Leichtschlaf, 2026-10-07)
     - esphomeremote-sleep.h   # Bedingungen fuer den Tiefschlaf
+    - esphomeremote-hardware.h   # Rev5/Rev6, Display BuyDisplay/Adafruit, Mikrofon-Erkennung (2026-12-14)
     - esphomeremote-settings-sync.h   # Einstellungen mit dem Konfigurator abgleichen (2026-10-16)
     - esphomeremote-dock.h   # Dock-Anzeige / Smart Display (2026-10-17)
     - esphomeremote-mouse.h   # Touchpad (2026-10-17)
@@ -522,6 +523,8 @@ esphome:
     - priority: 260
       then:
         - lambda: 'bootzeit::mark("260");'
+        # Displaywahl vor dem Display-Start (245): Farben und Touch-Pruefung (esphomeremote-hardware.h)
+        - lambda: 'hw::anzeige_anwenden();'
         - lambda: |-
             if (!id(wifi_fest)) {
               wlan_zugriff::dhcp_statt_fester_ip();
@@ -531,6 +534,8 @@ esphome:
       then:
         - lambda: 'bootzeit::mark("-100");'
         - script.execute: zustand_holen
+        # Mikrofon da? (Automatik, esphomeremote-hardware.h) - 20 s nach dem Start, wenn das Mikrofon frei ist
+        - script.execute: {id: hw_mic_test, warten_s: 20}
         - lambda: |-
             // IR-Kanaele nach dem Start abschalten (nur bei Bedarf an, s. esphomeremote-rmt.h)
             rmt_bedarf::sender(id(ir_tx), false);
@@ -1685,6 +1690,12 @@ globals:
   - {id: durchsage_laeuft, type: bool, restore_value: false, initial_value: "false"}
   - {id: voice_active,   type: bool,      restore_value: false, initial_value: "false"}
   - {id: mic_allowed,    type: bool,      restore_value: true,  initial_value: "true"}
+  # Hardware-Variante (2026-12-14, esphomeremote-hardware.h) - je Remote, laeuft im Abgleich nie mit.
+  # hw_display: 0 BuyDisplay (Rev6-Standard, Farben umgekehrt), 1 Adafruit 2770 (Rev5 und aeltere Rev6, mit Touch-Pruefung)
+  # hw_mic: 0 automatisch, 1 vorhanden, 2 nicht vorhanden; mic_erkannt: 0 noch nicht gemessen, 1 gefunden, 2 kein Signal
+  - {id: hw_display,     type: int,       restore_value: true,  initial_value: "0"}
+  - {id: hw_mic,         type: int,       restore_value: true,  initial_value: "0"}
+  - {id: mic_erkannt,    type: int,       restore_value: true,  initial_value: "0"}
   - {id: key_was_dark,   type: bool,      restore_value: false, initial_value: "false"}
   # Tippen waehrend die Seite noch schwingt: nur anhalten, nichts ausloesen (2026-10-11, wie am Handy)
   - {id: stopp_tipp,     type: bool,      restore_value: false, initial_value: "false"}
@@ -2353,7 +2364,7 @@ interval:
       - lambda: 'dockanz::takt(); showtime::takt();'
   - interval: 100ms
     then:
-      - lambda: 'gesten::takt(); gestenseite::takt();'
+      - lambda: 'gesten::takt(); gestenseite::takt(); hw::pruefen();'
   # Testmodus nach 12 h beenden (2026-11-01): laeuft er ueber Nacht, haelt WLAN und kein Tiefschlaf sonst den Akku leer
   - interval: 60s
     then:
@@ -2851,12 +2862,62 @@ script:
   # Anzeige von page_service auffrischen - auch fuer Einstellungs-Eintraege im Konfigurator-Menue (2026-10-04)
   - id: einst_service
     then:
+      - script.execute: hw_anzeigen
       - lvgl.label.update: {id: clean_dur_lbl, text: !lambda 'char b[12]; snprintf(b, sizeof(b), "%d s", id(clean_s)); return std::string(b);'}
       - lambda: 'lv_slider_set_value(id(clean_dur_sld), stufen::index(stufen::REINIGEN, id(clean_s)), LV_ANIM_OFF);'
       # Nach Touch-Test/Reinigung den Display-Timeout wieder anlaufen lassen.
       - if: {condition: {lambda: "return id(disp_timeout_s) > 0;"}, then: [{script.execute: backlight_idle_timeout}]}
       - script.execute: apply_power
       - script.execute: apply_hints
+  # ---- Hardware-Variante (2026-12-14, esphomeremote-hardware.h) ----
+  - id: hw_anzeigen
+    then:
+      - lambda: |-
+          lv_label_set_text(id(hw_disp_lbl), hw::display_name());
+          lv_label_set_text(id(h_hwdisp), hw::adafruit()
+            ? "Adafruit 2770 (OMOTE Rev5, ältere Rev6): normale Farben, strenge Prüfung gegen Geistertipps."
+            : "BuyDisplay ER-TFT028A2-4 (Rev6): Farben umgekehrt. Sieht das Bild wie ein Negativ aus, hier umstellen - oder Rot + Blau 5 s halten.");
+          lv_label_set_text(id(hw_mic_lbl), hw::mic_text());
+          lv_obj_set_style_text_color(id(hw_mic_lbl), lv_color_hex(hw::mic_da() ? 0x22C55E : 0xF59E0B), LV_PART_MAIN);
+          lv_label_set_text(id(h_hwmic), hw::mic_da()
+            ? "Sprachsuche, Sprachassistent und Musik-Spektrum nutzen das Mikrofon (nur Rev6 hat eins)."
+            : "Kein Mikrofon: Sprachsuche, Sprachassistent und Musik-Spektrum sind aus. Rev5 hat keins - bei Rev6 auf Vorhanden stellen.");
+      - script.execute: apply_mic_power
+  - id: hw_display_wechseln
+    then:
+      - lambda: 'hw::display_setzen(hw::adafruit() ? 0 : 1, true);'
+      - script.execute: hw_anzeigen
+  # Automatisch -> Vorhanden -> Nicht vorhanden -> Automatisch (dann gleich neu messen)
+  - id: hw_mic_wechseln
+    then:
+      - lambda: |-
+          id(hw_mic) = (id(hw_mic) + 1) % 3;
+          if (id(hw_mic) == 0) id(mic_erkannt) = 0;
+          global_preferences->sync();
+          hw::melden(std::string("Mikrofon: ") + hw::mic_text());
+      - script.execute: hw_anzeigen
+      - if:
+          condition: {lambda: 'return id(hw_mic) == 0;'}
+          then: [{script.execute: {id: hw_mic_test, warten_s: 1}}]
+  # Mikrofon-Erkennung (Automatisch): einmal nach dem Start kurz messen, wenn nichts anderes das Mikrofon braucht
+  - id: hw_mic_test
+    mode: restart
+    parameters: {warten_s: int}
+    then:
+      - delay: !lambda 'return (uint32_t) warten_s * 1000;'
+      - wait_until:
+          condition: {lambda: 'return !hw::mic_test_noetig() || hw::mic_test_moeglich();'}
+          timeout: 120s
+      - if:
+          condition: {lambda: 'return hw::mic_test_noetig() && hw::mic_test_moeglich();'}
+          then:
+            - switch.turn_on: mic_power
+            - delay: 350ms   # Anlaufzeit des MEMS-Mikrofons
+            - lambda: 'hw::mic_test_start();'
+            - delay: 700ms
+            - lambda: 'hw::mic_test_ende();'
+            - script.execute: hw_anzeigen
+            - lambda: 'id(refresh_mic_icon).execute();'
   # ---- Ruhe-Zeiten (Energie & Wecken) ----
   # Alle starten beim Display-Aus (backlight_idle_timeout) und zaehlen ab da; wake_backlight stoppt sie. Bei
   # niedrigem Akku (low_bat) gelten gekuerzte Zeiten (esphomeremote-power.h).
@@ -4220,14 +4281,16 @@ script:
     then:
       - if:
           condition:
-            lambda: "return (id(mic_allowed) && id(voice_active)) || id(voice)->mic_blocked();"
+            lambda: "return (id(mic_allowed) && hw::mic_da() && id(voice_active)) || id(voice)->mic_blocked();"
           then:  [{switch.turn_on:  mic_power}]
           else:  [{switch.turn_off: mic_power}]
       - lambda: |-
           // Wert wie bei allen Schaltern: AN gruen, AUS grau (2026-10-07, vorher "Mikrofon: AN" in Weiss)
-          lv_label_set_text(id(mic_lbl), id(mic_allowed) ? "AN" : "AUS");
+          // Ohne Mikrofon (Rev5, 2026-12-14): "FEHLT" in Orange - der Schalter selbst bleibt, wie er ist
+          const bool fehlt = !hw::mic_da();
+          lv_label_set_text(id(mic_lbl), fehlt ? "FEHLT" : id(mic_allowed) ? "AN" : "AUS");
           lv_obj_set_style_text_color(id(mic_lbl),
-            lv_color_hex(id(mic_allowed) ? 0x22C55E : 0x8B94A3), LV_PART_MAIN);
+            lv_color_hex(fehlt ? 0xF59E0B : id(mic_allowed) ? 0x22C55E : 0x8B94A3), LV_PART_MAIN);
       - script.execute: refresh_mic_icon
 
   # Ausgelagert aus dem on_click der Kachel "Mikrofon" (page_voice_set): jeder Code, der
@@ -4257,7 +4320,7 @@ script:
   - id: refresh_mic_icon
     then:
       - lambda: |-
-          const bool aus = !id(mic_allowed) || id(voice)->mic_blocked();
+          const bool aus = !id(mic_allowed) || id(voice)->mic_blocked() || !hw::mic_da();
           if (aus) lv_obj_remove_flag(id(mic_off_icon), LV_OBJ_FLAG_HIDDEN);
           else     lv_obj_add_flag(id(mic_off_icon), LV_OBJ_FLAG_HIDDEN);
 
@@ -4870,6 +4933,8 @@ script:
               row(id(clean_dur_sld),     nullptr, nullptr);
               row(id(tile_clean),        nullptr, nullptr);
               row(id(tile_sd),           nullptr, nullptr);
+              row(id(hw_disp_btn),       nullptr, nullptr);   // Hardware (2026-12-14)
+              row(id(hw_mic_btn),        nullptr, nullptr);
               row(id(ps_log_btn),        nullptr, nullptr);
               row(id(testmod_btn),       nullptr, nullptr);
               row(id(tile_shutdown),     nullptr, nullptr);
@@ -5152,6 +5217,13 @@ script:
   - id: voice_start
     mode: restart
     then:
+      # Ohne Mikrofon (Rev5 oder abgeschaltet, 2026-12-14): Hinweis statt einer stummen Abfrage
+      - if:
+          condition: {lambda: "return !hw::mic_da();"}
+          then:
+            - script.execute: wake_backlight
+            - lambda: 'hw::melden("Diese Remote hat kein Mikrofon");'
+            - script.stop: voice_start
       - if:
           condition: {lambda: "return id(sdkarte)->is_mounted();"}
           then:
@@ -6857,7 +6929,9 @@ atv_voice:
     - script.stop: voice_power_guard
     - script.execute: wake_backlight
     - lvgl.label.update: {id: voice_you,    text: "Sprich jetzt"}
-    - lvgl.label.update: {id: voice_answer, text: "Der Fernseher hat das Mikrofon angefordert. Das Erkannte erscheint auf dem Fernseher."}
+    - lvgl.label.update:
+        id: voice_answer
+        text: !lambda 'return std::string(hw::mic_da() ? "Der Fernseher hat das Mikrofon angefordert. Das Erkannte erscheint auf dem Fernseher." : "Der Fernseher hat das Mikrofon angefordert - diese Remote hat aber keins.");'
     - lvgl.page.show: {id: page_voice, animation: FADE_IN, time: 150ms}
     - lambda: 'ESP_LOGI("assi", "Fernseher fordert das Mikrofon an");'
   on_stream_end:
@@ -6914,6 +6988,7 @@ tca8418:
         - lambda: |-
             id(last_input_ms) = millis();
             if (pressed) id(last_key_ms) = millis();
+            hw::taste(keycode, pressed);   // Notfall: Rot + Blau 5 s = Display umschalten (2026-12-14)
             // Roh-Ereignis mit Zeitstempel (Fehlersuche Doppel/Einzel-Erkennung).
             ESP_LOGD("taste", "%d %s t=%u", (int) keycode, pressed ? "runter" : "hoch", (unsigned) millis());
             // ---- Reinigungsmodus: alle Tasten gesperrt, nur Zurueck LANG bricht ab.
@@ -10432,6 +10507,28 @@ lvgl:
               - label: {text: "SD-Karte", text_font: a15, styles: [st_grow]}
               - label: {text: ">", text_font: a15, text_color: 0x8B94A3}
         - label: {id: h_sd_tile, width: 216, text: " ", text_font: a13, text_color: 0x8B94A3, long_mode: WRAP}
+        # Hardware-Variante (2026-12-14, esphomeremote-hardware.h): je Remote, im Konfigurator unter Einstellungen > Hardware
+        - label: {text: "HARDWARE", text_font: a13, text_color: 0x3B82F6, pad_top: 6}
+        - button:
+            id: hw_disp_btn
+            width: 100%
+            height: 44
+            styles: [st_ctrlbtn, st_fx_r10]
+            on_click: [{script.execute: hw_display_wechseln}]
+            widgets:
+              - label: {text: "Display", text_font: a15, styles: [st_grow]}
+              - label: {id: hw_disp_lbl, text: "-", text_font: a13, text_color: 0x22C55E}
+        - label: {id: h_hwdisp, width: 216, text: " ", text_font: a13, text_color: 0x8B94A3, long_mode: WRAP}
+        - button:
+            id: hw_mic_btn
+            width: 100%
+            height: 44
+            styles: [st_ctrlbtn, st_fx_r10]
+            on_click: [{script.execute: hw_mic_wechseln}]
+            widgets:
+              - label: {text: "Mikrofon", text_font: a15, styles: [st_grow]}
+              - label: {id: hw_mic_lbl, text: "-", text_font: a13, text_color: 0x22C55E}
+        - label: {id: h_hwmic, width: 216, text: " ", text_font: a13, text_color: 0x8B94A3, long_mode: WRAP}
         - label: {text: "ENTWICKLER", text_font: a13, text_color: 0x3B82F6, pad_top: 6}
         - button:
             id: ps_log_btn

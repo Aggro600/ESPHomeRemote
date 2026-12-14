@@ -187,11 +187,23 @@ the browser**. Settings sync both ways.
 
 | | |
 |---|---|
-| 🎛️ **The remote** | **OMOTE / Open Remote, board Rev6** (ESP32-S3) – hardware: [OMOTE-Hardware](https://github.com/OMOTE-Community/OMOTE-Hardware). PCBs are sometimes offered in the [Discord](https://discord.com/invite/5PnYFAsKsG) buy/sell channel. |
+| 🎛️ **The remote** | **OpenRemote Rev6** or **OMOTE Rev5** (both ESP32-S3), with a **BuyDisplay** or **Adafruit** display – hardware: [OMOTE-Hardware](https://github.com/OMOTE-Community/OMOTE-Hardware), [OpenRemote-Hardware](https://github.com/LORDSn1per/OpenRemote-Hardware). PCBs are sometimes offered in the [Discord](https://discord.com/invite/5PnYFAsKsG) buy/sell channel. What each variant can do: [Supported hardware](#supported-hardware). |
 | 🏠 **Home Assistant** | **OS or Supervised**, 2026.9 or newer, with the **ESPHome Device Builder** add-on (ESPHome **2026.11** or newer) and **[HACS](https://hacs.xyz)**. Container or Core works too, but then you build and flash the firmware yourself with ESPHome – the integration tells you so when you add it. |
 | 🔌 **For the first flash** | A **USB-C data cable** (not a charge-only cable) and a PC with **Chrome or Edge**. |
 | 📶 **Wi-Fi** | A **2.4 GHz** network (the ESP32 can't use 5 GHz). |
 | 🧲 **Docking station** | *Optional.* Original dock or any spare ESP32 – see [Guide › Docking station](https://github.com/Aggro600/ESPHomeRemote/blob/master/docs/guide.md#docking-station-optional). |
+
+### Supported hardware
+
+| Board | Display | Works? | Notes |
+|---|---|---|---|
+| **OpenRemote Rev6** | BuyDisplay ER-TFT028A2-4 | ✅ | Default. Everything works, including voice and charging in the dock. |
+| **OpenRemote Rev6** | Adafruit 2770 | ✅ | In the configurator set *Settings › Hardware › Display* to **Adafruit** – then with protection against ghost touches. |
+| **OMOTE Rev5** | Adafruit 2770 | ✅ | Set the display to **Adafruit** as above. No microphone: the remote hides the voice features by itself. Charging via the dock's pogo pins needs the 5 V input of the Rev6. |
+| OMOTE Rev3 / Rev4 | – | ❌ | ESP32-PICO without PSRAM – not enough memory for this firmware. |
+| any | BuyDisplay with ST7789 chip | ❌ | Different display chip, not supported yet. |
+
+After the first flash every remote starts with the BuyDisplay setting. **Does the picture look like a negative?** Then **hold Red + Blue together for 5 seconds** – the display switches right away. The same is on the remote under *Settings › Maintenance & tests › Hardware* and in the configurator. Whether a microphone is fitted, the remote detects by itself after starting.
 
 ---
 

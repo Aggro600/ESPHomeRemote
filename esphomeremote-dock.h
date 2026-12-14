@@ -487,7 +487,7 @@ inline void leiste_zeigen() {
     knopf(s.leiste, utf8(0xF0454).c_str(), "Remote", A_REMOTE, 56);
   } else {
     knopf(s.leiste, utf8(0xF0454).c_str(), "Remote", A_REMOTE, 64);
-    if (mic_allowed->value()) knopf(s.leiste, utf8(0xF075A).c_str(), musik::player_spielt() ? "Musik" : "Spektrum", A_MUSIK, 72);
+    if (mic_allowed->value() && hw::mic_da()) knopf(s.leiste, utf8(0xF075A).c_str(), musik::player_spielt() ? "Musik" : "Spektrum", A_MUSIK, 72);
     if (s.im_dock) knopf(s.leiste, utf8(0xF04B2).c_str(), "Heute aus", A_AUS, 72);
   }
   lv_obj_remove_flag(s.leiste, LV_OBJ_FLAG_HIDDEN);
@@ -524,7 +524,7 @@ inline void geste(lv_event_t *) {
   if (d == LV_DIR_BOTTOM) zur_fernbedienung();
   else if (d == LV_DIR_LEFT || d == LV_DIR_RIGHT) {
     if (cur_page->value() == 52) zur_uhr();
-    else if (mic_allowed->value()) zur_musik();
+    else if (mic_allowed->value() && hw::mic_da()) zur_musik();
   }
 }
 inline void geste_anmelden(lv_obj_t *root, int i) {

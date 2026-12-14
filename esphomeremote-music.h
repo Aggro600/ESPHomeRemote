@@ -60,6 +60,7 @@ inline bool sprache_aktiv() { return voice->is_streaming() || ha_voice->is_runni
 // Darf und soll gerade zugehoert werden? grund = Text fuer die Anzeige, wenn nicht
 inline bool soll_hoeren(const char *&grund) {
   grund = nullptr;
+  if (!hw::mic_da()) { grund = "Diese Remote hat kein Mikrofon"; return false; }   // Rev5 (2026-12-14)
   if (!mic_allowed->value()) { grund = "Mikrofon ist aus (Einstellungen › Sprache)"; return false; }
   if (voice->mic_blocked()) { grund = "Mikrofon gesperrt (SD-Karte)"; return false; }
   // Ueber die Steuerleiste bewusst gewaehlt (2026-10-31): auch ohne laufenden Player zuhoeren
@@ -499,7 +500,7 @@ inline void beruehrt() { dockanz::beruehrt(); }
 // Wahl ueber die Steuerleiste (dockanz wahl: 1 Uhr, 2 Musik) und "Heute aus" gehen vor (2026-10-31)
 inline bool im_dock_zeigen() {
   const auto &d = dockanz::z();
-  if (d.pausiert || !mic_allowed->value() || d.wahl == 1) return false;
+  if (d.pausiert || !mic_allowed->value() || !hw::mic_da() || d.wahl == 1) return false;
   if (d.wahl == 2) return true;
   if (!musik_dock->value()) return false;
   return player_spielt();
