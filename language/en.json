@@ -2225,5 +2225,19 @@
 "Adafruit 2770 (OMOTE Rev5, ältere Rev6): normale Farben, strenge Prüfung gegen Geistertipps.": "Adafruit 2770 (OMOTE Rev5, older Rev6): normal colours, strict check against ghost touches.",
 "BuyDisplay ER-TFT028A2-4 (Rev6): Farben umgekehrt. Sieht das Bild wie ein Negativ aus, hier umstellen - oder Rot + Blau 5 s halten.": "BuyDisplay ER-TFT028A2-4 (Rev6): inverted colours. If the picture looks like a negative, switch here - or hold Red + Blue for 5 s.",
 "Sprachsuche, Sprachassistent und Musik-Spektrum nutzen das Mikrofon (nur Rev6 hat eins).": "Voice search, voice assistant and music spectrum use the microphone (only Rev6 has one).",
-"Kein Mikrofon: Sprachsuche, Sprachassistent und Musik-Spektrum sind aus. Rev5 hat keins - bei Rev6 auf Vorhanden stellen.": "No microphone: voice search, voice assistant and music spectrum are off. Rev5 has none - on Rev6 set it to Present."
+"Kein Mikrofon: Sprachsuche, Sprachassistent und Musik-Spektrum sind aus. Rev5 hat keins - bei Rev6 auf Vorhanden stellen.": "No microphone: voice search, voice assistant and music spectrum are off. Rev5 has none - on Rev6 set it to Present.",
+"Tasten im Touchpad": "Keys in touchpad",
+"Tasten in der Tastatur": "Keys in keyboard",
+"Tasten in den Ziffern": "Keys in numpad",
+"Von selbst geöffnet": "Opened by itself",
+"Wie Tastatur": "Like keyboard",
+"Touchpad: Display": "Touchpad: display",
+"Touchpad: Gerät": "Touchpad: device",
+"Tastatur: Display": "Keyboard: display",
+"Tastatur: Gerät": "Keyboard: device",
+"Ziffern: Display": "Numpad: display",
+"Ziffern: Gerät": "Numpad: device",
+"Von selbst geöffnet: Display": "Opened by itself: display",
+"Von selbst geöffnet: Gerät": "Opened by itself: device",
+"Tasten je Ansicht: Display = Pfeile bewegen den Zeiger (Touchpad) bzw. wählen die Tasten auf dem Display, Gerät = alle Tasten steuern wie auf der Startseite das Gerät der Aktivität. \"Von selbst geöffnet\" gilt, wenn die Tastatur von selbst aufgeht (Textfeld am Streamer, Home Assistant). Umschalten in der Ansicht: Knopf oben rechts oder die Umschalttaste (Standard OK lang).": "Keys per view: Display = arrows move the pointer (touchpad) or select the keys on the display, Device = all keys control the activity's device like on the home screen. \"Opened by itself\" applies when the keyboard opens by itself (text field on the streamer, Home Assistant). Switching in the view: button at the top right or the toggle key (default OK long)."
 }

@@ -1,5 +1,15 @@
 # What's new · Was ist neu
 
+## 2026.12.15.1 (2026-12-15)
+
+Double press now also works when waking from deep sleep (the second press is read instead of discarded). Displays with the ST7789 chip (BuyDisplay variant) are detected automatically - nothing changes for existing remotes. Wake log reports the double-press decision and display chip.
+
+<details><summary>Deutsch</summary>
+
+Doppeldruck funktioniert jetzt auch beim Wecken aus dem Tiefschlaf (der zweite Druck wird mitgelesen statt verworfen). Display mit ST7789-Chip (BuyDisplay-Variante) wird automatisch erkannt - für bisherige Remotes ändert sich nichts. Weckprotokoll meldet Doppeldruck-Entscheidung und Display-Chip.
+
+</details>
+
 ## 2026.12.14.1 (2026-12-14)
 
 Now also runs on the OMOTE Rev5 and with the Adafruit display. New under Settings › Hardware (configurator) and Maintenance & tests › Hardware (remote): display BuyDisplay/Adafruit, takes effect immediately – emergency: hold Red + Blue for 5 s. With the Adafruit display, a strict check against ghost touches. The microphone is detected automatically after start; without one (Rev5) voice search, assistant and music spectrum are off and the microphone key shows a notice. These hardware values are never synced and are not copied to new remotes. README: table "Supported hardware".

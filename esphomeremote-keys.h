@@ -17,7 +17,7 @@ namespace showtime { inline void oeffnen(); inline bool taste(int k, bool gedrue
 //   text_sensor HA:  tk_cfg->angekuendigt(x);
 
 namespace touchpad { inline void oeffnen(); inline bool taste(int k, bool gedrueckt); }   // esphomeremote-mouse.h
-namespace eingabewahl { inline void wechseln(int ziel); inline void tasten_umschalten(); }   // tasten_umschalten: esphomeremote-extras.h   // esphomeremote-mouse.h: 0 Maus, 1 Tastatur, 2 Ziffern
+namespace eingabewahl { inline void wechseln(int ziel); inline void wechseln_selbst(int ziel); inline void tasten_umschalten(); inline bool &von_selbst(); inline void modus_zeigen(); }   // tasten_umschalten: esphomeremote-extras.h   // esphomeremote-mouse.h: 0 Maus, 1 Tastatur, 2 Ziffern
 namespace gesten { inline bool taste(int keycode, bool pressed); }   // esphomeremote-gestures.h: Ausloese-Taste
 
 // Popup geht auf (2026-10-03): Herkunft merken, damit Schliessen dorthin zurueckfuehrt.
@@ -103,6 +103,7 @@ inline void menue_popup(const std::string &seite, bool wecken = true) {
   // Nur zeigen - nicht "am Streamer offen" merken (das setzt allein der echte Ausloeser).
   if (inhalt == "tastatur") {
     kbd_popup_mode->value() = 1;
+    eingabewahl::von_selbst() = true;   // von HA geoeffnet: Tastenmodus "von selbst" (2026-12-14)
     mn->set_inhalt_knopf_min(mn->seiten_knopf_min(seite));
     if (wecken) wake_backlight->execute();
     if (cur_page->value() != 41) kbd_popup_zeigen->execute();
@@ -112,7 +113,7 @@ inline void menue_popup(const std::string &seite, bool wecken = true) {
   if (inhalt == "ziffern" || inhalt == "touchpad") {
     mn->set_inhalt_knopf_min(mn->seiten_knopf_min(seite));
     if (wecken) wake_backlight->execute();
-    eingabewahl::wechseln(inhalt == "touchpad" ? 0 : 2);
+    eingabewahl::wechseln_selbst(inhalt == "touchpad" ? 0 : 2);
     return;
   }
   // Popup als Aufklappliste (2026-11-27): ueber dem, was gerade zu sehen ist
@@ -684,7 +685,7 @@ inline void intern(const char *fn, int arg, const Ctx &c) {
   else if (!strcmp(fn, "activity")) aktivitaet_setzen(arg);
   else if (!strcmp(fn, "activity_next")) aktivitaet_setzen((activity->value() + 1) % aktivitaeten_anzahl());
   else if (!strcmp(fn, "activity_off")) aktivitaet_aus();
-  else if (!strcmp(fn, "keyboard")) kbd_popup_zeigen->execute();
+  else if (!strcmp(fn, "keyboard")) { eingabewahl::von_selbst() = false; kbd_popup_zeigen->execute(); }
   else if (!strcmp(fn, "kbd_light")) toggle_kbd_light->execute();
   else if (!strcmp(fn, "mic_toggle")) toggle_mic->execute();
   else if (!strcmp(fn, "clean")) clean_run->execute();
@@ -745,7 +746,7 @@ inline int spezial_zeigen(const std::string &n) {
   for (const auto &s : spezial_tabelle()) {
     if (n != s.name) continue;
     if (s.nr == 6) media_from->value() = 3;   // Media-Seite aus dem Menue: zaehlt als Menueseite
-    if (s.nr == 41) { kbd_popup->value() = false; if (n == "ziffern") kbd_mode->value() = 0; if (n == "tastatur") kbd_mode->value() = 1; }
+    if (s.nr == 41) { kbd_popup->value() = false; eingabewahl::von_selbst() = false; if (n == "ziffern") kbd_mode->value() = 0; if (n == "tastatur") kbd_mode->value() = 1; }
     popup_seite->value() = -1;
     seite_zeigen(s.seite, LV_SCR_LOAD_ANIM_MOVE_LEFT);
     return s.nr;
@@ -1053,7 +1054,7 @@ inline void einrichten() {
     if (inhalt == "ziffern" || inhalt == "touchpad") {   // 2026-10-27: Ausloeser oeffnet Ziffernblock/Touchpad
       if (cur_page->value() == (inhalt == "touchpad" ? 51 : 41)) return;
       if (wecken) wake_backlight->execute();
-      eingabewahl::wechseln(inhalt == "touchpad" ? 0 : 2);
+      eingabewahl::wechseln_selbst(inhalt == "touchpad" ? 0 : 2);
       return;
     }
     if (inhalt != "tastatur") return;
@@ -1063,6 +1064,7 @@ inline void einrichten() {
     // blieb sonst haengen, wenn die Remote das Zugehen am Streamer nicht mitbekam). Per X geschlossen: 30 min.
     if (cur_page->value() == 41 || kbd_unterdrueckt()) return;
     if (wecken) wake_backlight->execute();
+    eingabewahl::von_selbst() = true;   // Textfeld am Streamer: Tastenmodus "von selbst" (2026-12-14)
     kbd_popup_zeigen->execute();
   };
   // Tastatur weiter offen (derselbe Wert erneut): minimiert und Merkzeit um -> wieder zeigen
@@ -1070,6 +1072,7 @@ inline void einrichten() {
     if (inhalt != "tastatur" || !kbd_popup_zu->value() || kbd_unterdrueckt()) return;
     if (cur_page->value() == 41) return;
     kbd_popup_mode->value() = wert == "zahlen" ? 0 : 1;
+    eingabewahl::von_selbst() = true;
     kbd_popup_zeigen->execute();
   };
   mn->inhalt_zu = [](const std::string &inhalt) {

@@ -41,6 +41,7 @@ inline void einrichten() {
   EINST_B(bewegung_haelt);   // Bewegung verlaengert die Tiefschlaf-Zeit (2026-10-21)   // Aufwecken aus dem Tiefschlaf bei (2026-10-21)   // Tasten beim Aufwachen (2026-10-20)   // Bilder/Konfiguration ueber das Dock (2026-10-20)   // HA-Befehle ueber das Dock, HA-Link im Ruhezustand (2026-10-19)
   EINST_I(maus_slots); EINST_I(voll_slots); EINST_I(maus_tempo);
   EINST_B(maus_dpad); EINST_I(maus_dpad_tempo); EINST_I(maus_zurueck);
+  EINST_B(tasten_kbd); EINST_B(tasten_zif); EINST_I(tasten_auto);   // Tastenmodus je Ansicht (2026-12-14)
   EINST_I(eingabe_taste); EINST_I(eingabe_geste);   // Umschalttaste Tastenmodus (2026-11-20)
   EINST_B(gesten_an); EINST_B(gesten_dunkel); EINST_I(gesten_sens);
   EINST_B(linkshaender);   // 2026-11-01, laeuft im Abgleich standardmaessig nicht mit (je Person)
@@ -64,6 +65,8 @@ inline void einrichten() {
   // Hardware-Variante (2026-12-14, esphomeremote-hardware.h): je Remote, laeuft im Abgleich nie mit (sync.py GERAET).
   // Display sofort umschalten; mic_erkannt ist nur eine Meldung an den Konfigurator (Ergebnis der Erkennung).
   t->einst_feld("hw_display", false, []() { return (int) hw_display->value(); }, [](int v) { hw::display_setzen(v, true); });
+  // Display-Chip (2026-12-15): nur zum Anzeigen (0 ILI9341, 1 ST7789) - wird erkannt, nicht eingestellt
+  t->einst_feld("disp_chip", false, []() { return (int) main_display->chip(); }, [](int) {});
   t->einst_feld("hw_mic", false, []() { return (int) hw_mic->value(); }, [](int v) {
     v = v < 0 || v > 2 ? 0 : v;
     if (hw_mic->value() == v) return;

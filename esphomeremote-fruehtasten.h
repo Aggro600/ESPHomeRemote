@@ -50,6 +50,7 @@ inline volatile uint8_t gesehen = 0;   // erste Weck-Taste schon gelesen (pruefe
 inline void sperren(bool an);
 inline std::function<void()> pruefen_;
 inline std::function<void()> noch_;   // Haltezeit: Weck-Taste noch gedrueckt (tca8418 weck_noch_jetzt)
+inline std::function<void()> leer_;   // INT oben: Chip bis jetzt leer (tca8418 fifo_leer_jetzt, Doppeldruck 2026-12-15)
 
 // Die Pruefung selbst (on_boot-Stellen und Task): unter der Sperre
 inline void pruefen() {
@@ -66,6 +67,7 @@ inline void task_(void *) {
   }
   while (!stopp) {
     if (gpio_get_level(GPIO_NUM_8) != 0) {
+      if (leer_) leer_();
       // INT oben und noch keine Weck-Taste: bis hier sicher nicht gedrueckt (Nur-kurz-Tasten, schnellweg::frei_ms)
       if (!gesehen) schnellweg::frei_ms = (int32_t) (esp_timer_get_time() / 1000);
       else if (noch_) noch_();

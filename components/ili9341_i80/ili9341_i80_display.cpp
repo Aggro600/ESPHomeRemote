@@ -1,4 +1,5 @@
 #include <esp_sleep.h>
+#include <esp_attr.h>
 #include "ili9341_i80_display.h"
 #include "esphome/core/defines.h"
 #ifdef USE_LVGL
@@ -40,6 +41,31 @@ namespace ili9341_i80 {
 using namespace esphome::ili9xxx;  // NOLINT
 
 static const char *const TAG = "ili9341_i80";
+
+// ST7789 (2026-12-15): Init-Folge nach ESPHomes INITCMD_ST7789V (Werte unveraendert), aber in der Reihenfolge
+// SLPOUT -> Einstellungen -> DISPON und mit derselben Ausrichtung wie beim ILI9341 (MADCTL 0x48 = MX | BGR).
+static constexpr uint8_t INITCMD_ST7789_I80[] = {
+  0x11, 0x80,                                    // SLPOUT
+  0x36, 1, 0x48,                                 // MADCTL wie ILI9341
+  0x3A, 1, 0x55,                                 // COLMOD 16 Bit
+  0xB2, 5, 0x0C, 0x0C, 0x00, 0x33, 0x33,         // PORCTRL
+  0xB7, 1, 0x35,                                 // GCTRL
+  0xBB, 1, 0x28,                                 // VCOMS
+  0xC0, 1, 0x0C,                                 // LCMCTRL
+  0xC2, 2, 0x01, 0xFF,                           // VDVVRHEN
+  0xC3, 1, 0x10,                                 // VRHS
+  0xC4, 1, 0x20,                                 // VDVS
+  0xC6, 1, 0x0F,                                 // FRCTRL2 60 Hz
+  0xD0, 2, 0xA4, 0xA1,                           // PWCTRL1
+  0xE0, 14, 0xD0, 0x00, 0x02, 0x07, 0x0A, 0x28, 0x32, 0x44, 0x42, 0x06, 0x0E, 0x12, 0x14, 0x17,
+  0xE1, 14, 0xD0, 0x00, 0x02, 0x07, 0x0A, 0x28, 0x31, 0x54, 0x47, 0x0E, 0x1C, 0x17, 0x1B, 0x1E,
+  0x29, 0x80,                                    // DISPON
+  0x00
+};
+// Erkannter Chip ueber den Tiefschlaf (RTC): beim Aufwachen nicht neu lesen
+struct ChipMerker { uint32_t magic; uint8_t chip; };
+static RTC_NOINIT_ATTR ChipMerker chip_merker;
+static const uint32_t CHIP_MAGIC = 0x43484950u;   // "CHIP"
 
 // RGB565, 2 bytes per pixel.
 static const size_t BYTES_PER_PIXEL = 2;
@@ -89,6 +115,8 @@ void ILI9341I80Display::setup() {
     this->reset_pin_->digital_write(true);
     delay(150);
   }
+
+  this->chip_erkennen_();
 
   esp_lcd_i80_bus_config_t bus_config{};
   bus_config.dc_gpio_num = this->dc_pin_->get_pin();
@@ -172,7 +200,7 @@ void ILI9341I80Display::farben_umkehren(bool invert) {
 void ILI9341I80Display::write_init_sequence_() {
   // Same {cmd, len|delay-flag, args...} encoding ili9xxx uses: bit 0x80 of
   // the length byte means "no data, then wait ~120ms" for SLPOUT/DISPON.
-  const uint8_t *addr = ili9xxx::INITCMD_ILI9341;
+  const uint8_t *addr = this->chip_ == ST7789 ? INITCMD_ST7789_I80 : ili9xxx::INITCMD_ILI9341;
   while (true) {
     uint8_t cmd = *addr++;
     if (cmd == 0x00) break;
@@ -185,6 +213,72 @@ void ILI9341I80Display::write_init_sequence_() {
     esp_lcd_panel_io_tx_param(this->io_handle_, cmd, len ? addr : nullptr, len);
     addr += len;
     if (has_delay) delay(this->warte_ms_());
+  }
+}
+
+// Kennung lesen per Hand (vor dem i80-Bus, die Pins sind noch normale GPIOs): Befehl mit DC low + WR-Puls, dann
+// Datenpins als Eingang, DC high, je Byte ein RD-Puls (das erste ist ein Blindbyte).
+bool ILI9341I80Display::kennung_lesen_(uint8_t cmd, uint8_t *out, int n) {
+  for (auto *p : this->data_pins_)
+    if (p == nullptr) return false;
+  if (this->rd_pin_ == nullptr || this->dc_pin_ == nullptr || this->wr_pin_ == nullptr) return false;
+  this->dc_pin_->pin_mode(gpio::FLAG_OUTPUT);
+  this->wr_pin_->pin_mode(gpio::FLAG_OUTPUT);
+  this->rd_pin_->pin_mode(gpio::FLAG_OUTPUT);
+  this->rd_pin_->digital_write(true);
+  this->wr_pin_->digital_write(true);
+  if (this->cs_pin_ != nullptr) {
+    this->cs_pin_->pin_mode(gpio::FLAG_OUTPUT);
+    this->cs_pin_->digital_write(false);
+  }
+  this->dc_pin_->digital_write(false);
+  for (int i = 0; i < 8; i++) {
+    this->data_pins_[i]->pin_mode(gpio::FLAG_OUTPUT);
+    this->data_pins_[i]->digital_write((cmd >> i) & 1);
+  }
+  delayMicroseconds(1);
+  this->wr_pin_->digital_write(false);
+  delayMicroseconds(1);
+  this->wr_pin_->digital_write(true);
+  delayMicroseconds(1);
+  for (auto *p : this->data_pins_) p->pin_mode(gpio::FLAG_INPUT);
+  this->dc_pin_->digital_write(true);
+  for (int b = -1; b < n; b++) {
+    this->rd_pin_->digital_write(false);
+    delayMicroseconds(2);
+    uint8_t v = 0;
+    for (int i = 0; i < 8; i++) v |= (this->data_pins_[i]->digital_read() ? 1 : 0) << i;
+    this->rd_pin_->digital_write(true);
+    delayMicroseconds(2);
+    if (b >= 0) out[b] = v;
+  }
+  if (this->cs_pin_ != nullptr) this->cs_pin_->digital_write(true);
+  for (auto *p : this->data_pins_) p->pin_mode(gpio::FLAG_OUTPUT);
+  return true;
+}
+
+}  // namespace ili9341_i80
+}  // namespace esphome
+extern void weck_log(const char *s) __attribute__((weak));   // Weckprotokoll (esphomeremote-pm.h), fehlt im Hardware-Test
+namespace esphome {
+namespace ili9341_i80 {
+
+void ILI9341I80Display::chip_erkennen_() {
+  const bool kalt = esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_UNDEFINED;
+  if (!kalt && chip_merker.magic == CHIP_MAGIC) {
+    this->chip_ = chip_merker.chip == ST7789 ? ST7789 : ILI9341;
+    return;
+  }
+  uint8_t id[3] = {0, 0, 0};
+  const bool ok = this->kennung_lesen_(0x04, id, 3);   // RDDID: ST7789 85 85 52, ILI9341 meist 00 00 00
+  this->chip_ = (ok && id[0] == 0x85 && id[1] == 0x85) ? ST7789 : ILI9341;
+  chip_merker.magic = CHIP_MAGIC;
+  chip_merker.chip = this->chip_;
+  ESP_LOGI(TAG, "Display-Chip: %s (Kennung %02X %02X %02X)", this->chip_name(), id[0], id[1], id[2]);
+  if (weck_log) {
+    char b[48];
+    snprintf(b, sizeof(b), "Display-Chip %s (%02X %02X %02X)", this->chip_name(), id[0], id[1], id[2]);
+    weck_log(b);
   }
 }
 

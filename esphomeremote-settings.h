@@ -124,9 +124,12 @@ inline esphome::menue::EinstRef finden(const std::string &k) {
     {"bt_weg_btn", 'b', bt_weg_btn, bt_weg_lbl, 4},   // ble: Über das Dock
     {"h_bt_weg", 'i', nullptr, h_bt_weg, 4},   // ble: Hinweis
     {"maus_tempo_sld", 's', maus_tempo_sld, maus_tempo_lbl, 4},   // ble: Zeigertempo
-    {"maus_dpad_btn", 'b', maus_dpad_btn, maus_dpad_lbl, 4},   // ble: Tasten in Touchpad & Tastatur
+    {"maus_dpad_btn", 'b', maus_dpad_btn, maus_dpad_lbl, 4},   // ble: Tasten im Touchpad
     {"maus_dpad_sld", 's', maus_dpad_sld, maus_dpad_lbl2, 4},   // ble: Tempo Steuerkreuz
     {"maus_zurueck_btn", 'b', maus_zurueck_btn, maus_zurueck_lbl, 4},   // ble: Zurück-Taste
+    {"tasten_kbd_btn", 'b', tasten_kbd_btn, tasten_kbd_lbl, 4},   // ble: Tasten in der Tastatur
+    {"tasten_zif_btn", 'b', tasten_zif_btn, tasten_zif_lbl, 4},   // ble: Tasten in den Ziffern
+    {"tasten_auto_btn", 'b', tasten_auto_btn, tasten_auto_lbl, 4},   // ble: Von selbst geöffnet
     {"h_maus_dpad", 'i', nullptr, h_maus_dpad, 4},   // ble: Hinweis
     {"ak_status", 'i', nullptr, ak_status, 5},   // akku: Status
     {"ak_pct", 'i', nullptr, ak_pct, 5},   // akku: Akkustand

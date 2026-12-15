@@ -40,13 +40,25 @@ inline void dd_auf();
 inline std::string utf8(uint32_t cp);
 
 // Tastenmodus (2026-11-20, Nutzer: "Moeglichkeit zum Ein- und Ausschalten, dass die D-Pad-Tasten ... entweder das
-// Geraet steuern oder auf dem Display"): EINE Einstellung fuer Touchpad, Tastatur und Ziffern - maus_dpad
-// (true = Display: Zeiger bzw. Tasten-Markierung, false = Geraet: alle Tasten wie auf der Startseite).
-// Umschalten: Knopf in der Kopfzeile, Funktion "eingabe_tasten" im Tasten-Konfigurator und die Umschalttaste
-// (eingabe_taste/eingabe_geste, Standard OK lang, s. umschalt_ereignis).
+// Geraet steuern oder auf dem Display"). Seit 2026-12-14 je Ansicht einstellbar (Nutzer: "bei den beiden anderen
+// auch ... und wenn die Tastatur automatisch aufpoppt ... einstellbar ueber den Konfigurator"):
+//   maus_dpad  = Touchpad, tasten_kbd = Tastatur, tasten_zif = Ziffern (true = Display, false = Geraet),
+//   tasten_auto = Tastatur/Ziffern, die von selbst aufgehen (Streamer-Textfeld, HA-Popup, Ausloeser):
+//                 0 wie Tastatur bzw. Ziffern, 1 Display, 2 Geraet.
+// Display: Zeiger bzw. Tasten-Markierung; Geraet: alle Tasten wie auf der Startseite.
+// Umschalten (schaltet die Einstellung der gerade offenen Ansicht): Knopf in der Kopfzeile, Funktion
+// "eingabe_tasten" im Tasten-Konfigurator und die Umschalttaste (eingabe_taste/eingabe_geste, s. umschalt_ereignis).
+inline bool &von_selbst() { static bool v = false; return v; }   // Tastatur-Seite ging von selbst auf (nicht per Hand)
+inline bool kbd_auto() { return von_selbst() && tasten_auto->value() != 0; }
+inline bool kbd_display() {   // Tastatur-Seite (41): Tasten auf dem Display?
+  if (gestenseite::namen_eingabe()) return true;   // Namen eintippen (Gesten-Seite): immer am Display
+  if (kbd_auto()) return tasten_auto->value() == 1;
+  return kbd_mode->value() == 0 ? tasten_zif->value() : tasten_kbd->value();
+}
+inline bool tasten_display() { return cur_page->value() == 41 ? kbd_display() : maus_dpad->value(); }
 inline void modus_zeigen() {
-  for (Wahl *w : {&kbd(), &maus()})
-    if (w->modus_lbl != nullptr) lv_label_set_text(w->modus_lbl, utf8(maus_dpad->value() ? 0xF0379 : 0xF0454).c_str());   // monitor / remote
+  if (kbd().modus_lbl != nullptr) lv_label_set_text(kbd().modus_lbl, utf8(kbd_display() ? 0xF0379 : 0xF0454).c_str());   // monitor / remote
+  if (maus().modus_lbl != nullptr) lv_label_set_text(maus().modus_lbl, utf8(maus_dpad->value() ? 0xF0379 : 0xF0454).c_str());
 }
 
 inline std::string utf8(uint32_t cp) {
@@ -303,6 +315,7 @@ inline void kbd_einrichten() {
   if (w.feld == nullptr) lv_obj_move_to_index(feld_bauen(kopf, w), lv_obj_get_index(back_keyboard) + 1);
   aufbauen(kopf, w);
   markieren(w, kbd_mode->value() == 0 ? ZIFFERN : TASTATUR);
+  modus_zeigen();   // Tastenmodus je Ansicht (Tastatur/Ziffern/von selbst)
   const bool name = gestenseite::namen_eingabe();
   for (lv_obj_t *o : {w.box, w.feld}) {
     if (name) lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN); else lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);
@@ -359,6 +372,7 @@ inline bool pfeil() {
 // Ansicht wechseln: 0 Maus, 1 Tastatur, 2 Ziffern. Von ausserhalb der Gruppe: oeffnet als Popup.
 inline void wechseln(int ziel) {
   dd_zu();
+  if (ziel != MAUS) von_selbst() = false;   // per Hand gewaehlt (Ausloeser: wechseln_selbst)
   const int p = cur_page->value();
   const bool gruppe = p == 41 || p == 51;
   // Herkunft der Gruppe: offenes Popup -> seine Herkunft; Tastatur als Menue-Seite -> das Menue; sonst diese Seite
@@ -386,6 +400,7 @@ inline void wechseln(int ziel) {
     kbd_setup->execute();
     lv_label_set_text(kbd_title, modus == 0 ? "Ziffern" : "Tastatur");
     markieren(kbd(), ziel);
+    modus_zeigen();
     // Gleiche Seite, nur andere Belegung: die Tasten hereinschieben wie beim Seitenwechsel (Ziffern rechts von
     // Tastatur), Dauer wie tasten::seite_zeigen
     lv_anim_t a;
@@ -405,6 +420,14 @@ inline void wechseln(int ziel) {
   still() = false;
   popup_von->value() = von;
   popup_seite->value() = 41;
+}
+
+// Von selbst geoeffnet (Ausloeser, HA-Popup): wie wechseln, danach gilt die Einstellung "von selbst" (tasten_auto)
+inline void wechseln_selbst(int ziel) {
+  wechseln(ziel);
+  if (ziel == MAUS) return;
+  von_selbst() = true;
+  modus_zeigen();
 }
 
 // ---- Umschalttaste (Standard OK lang): in Touchpad/Tastatur/Ziffern faengt sie den Druck ab und reicht ihn nach,
@@ -480,7 +503,7 @@ __attribute__((noinline)) inline bool umschalt_ereignis(int k, bool gedrueckt) {
 // Tastatur/Ziffern im Modus "Geraet": Steuerkreuz und OK gehen wie auf der Startseite an die Belegung (tasten::ereignis
 // laesst die Navigationstasten auf Menueseiten sonst durch). Nicht belegt: weiter an die Tastenmatrix.
 __attribute__((noinline)) inline bool geraet_ereignis(int k, bool gedrueckt) {
-  if (cur_page->value() != 41 || maus_dpad->value() || key_was_dark->value() || button_test_mode->value() || dd_offen()) return false;
+  if (cur_page->value() != 41 || kbd_display() || key_was_dark->value() || button_test_mode->value() || dd_offen()) return false;
   if (!(k == 14 || k == 35 || k == 15 || k == 32 || k == 34 || k == 41)) return false;
   auto *t = tk_cfg;
   if (!t->aktiv()) return false;

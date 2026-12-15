@@ -49,6 +49,12 @@ class ILI9341I80Display : public display::DisplayBuffer {
   // Startwert, danach geht sofort INVON/INVOFF ans Panel. esp_lcd wartet dabei laufende Farb-Uebertragungen ab.
   void farben_umkehren(bool invert);
   bool farben_umgekehrt() const { return this->invert_colors_; }
+  // Display-Chip (2026-12-15): BuyDisplay gibt es auch mit ST7789 statt ILI9341. Beim Kaltstart liest setup() die
+  // Kennung ueber die RD-Leitung (Befehl 04h, ST7789 = 85 85 52) und merkt sie sich ueber den Tiefschlaf. Ohne klare
+  // ST7789-Kennung bleibt alles wie bisher (ILI9341).
+  enum Chip : uint8_t { ILI9341 = 0, ST7789 = 1 };
+  uint8_t chip() const { return this->chip_; }
+  const char *chip_name() const { return this->chip_ == ST7789 ? "ST7789" : "ILI9341"; }
   void set_mirror_x(bool mirror) { this->mirror_x_ = mirror; }
   void set_mirror_y(bool mirror) { this->mirror_y_ = mirror; }
   void set_bus_frequency(uint32_t hz) { this->pclk_hz_ = hz; }
@@ -86,6 +92,9 @@ class ILI9341I80Display : public display::DisplayBuffer {
  protected:
   void draw_absolute_pixel_internal(int x, int y, Color color) override;
   void write_init_sequence_();
+  void chip_erkennen_();
+  bool kennung_lesen_(uint8_t cmd, uint8_t *out, int n);
+  uint8_t chip_{ILI9341};
   uint32_t warte_ms_() const;
   void set_addr_window_(int x1, int y1, int x2, int y2);
   void flush_buffer_();

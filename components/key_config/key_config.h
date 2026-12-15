@@ -205,6 +205,8 @@ class TastenKonfig : public Component {
   bool weck_frueh(int taste, int aktivitaet, bool dunkel, bool kurz_sicher = false);
   // Taste hat eine andere Halten-Aktion als kurz (und keinen Doppelklick): beim Start erst nach kurzem Loslassen senden
   bool lang_anders(int taste, int aktivitaet);
+  // Taste hat eine Doppel-Aktion (2026-12-15, Doppeldruck beim Aufwachen, tca8418 weck_doppelt_)
+  bool hat_doppelt(int taste, int aktivitaet);
   // Luecke beim Start (2026-12-10): Taste aus der Weck-Tabelle senden, ohne die Belegung anzufassen - waehrend
   // voll_laden() sie gerade umbaut (anderer Task). true = mindestens ein Paket ging raus.
   bool weck_tabelle_senden(uint8_t taste);

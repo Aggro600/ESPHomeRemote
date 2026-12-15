@@ -95,7 +95,16 @@ RTC_NOINIT_ATTR uint32_t g_weck_log_magic;
 inline bool weck_log_ok_() {
   return g_weck_log_magic == 0x5EC1u && memchr(g_weck_log, 0, WECK_LOG_BYTES) != nullptr;
 }
+// Diagnose-Eintraege (2026-12-15: zweiter Druck der Weck-Taste, Display-Chip) schicken das Weckprotokoll beim naechsten
+// Verbinden mit HA auch ohne "Ausfuehrliches Protokoll" (sonst nur im WLAN-Log zu sehen, im Dock-Betrieb ist WLAN aus)
+inline bool g_weck_melden = false;
+inline std::string g_weck_diag;   // nur diese Eintraege (der Sensor fasst hoechstens 255 Zeichen)
 inline void weck_log_text_(const char *s) {
+  if (!strncmp(s, "2. Druck", 8) || !strncmp(s, "Display-Chip", 12)) {
+    if (!g_weck_melden) g_weck_diag.clear();
+    g_weck_melden = true;
+    if (g_weck_diag.size() < 200) g_weck_diag += std::string(s) + "|";
+  }
   if (!weck_log_ok_()) { g_weck_log[0] = 0; g_weck_log_magic = 0x5EC1u; }
   char z[24];
   time_t t = ::time(nullptr);

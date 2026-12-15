@@ -101,12 +101,18 @@ inline void touchpad_auffrischen() {
   snprintf(b, sizeof(b), "%d %%", (int) maus_dpad_tempo->value());
   wert(maus_dpad_lbl2, b, maus_dpad->value());
   lv_slider_set_value(maus_dpad_sld, stufen::index(TEMPO, maus_dpad_tempo->value()), LV_ANIM_OFF);
-  wert(maus_dpad_lbl, maus_dpad->value() ? "Display" : "Gerät", true);   // Tastenmodus (2026-11-20)
+  // Tastenmodus je Ansicht (2026-11-20, getrennt seit 2026-12-14)
+  wert(maus_dpad_lbl, maus_dpad->value() ? "Display" : "Gerät", true);
+  wert(tasten_kbd_lbl, tasten_kbd->value() ? "Display" : "Gerät", true);
+  wert(tasten_zif_lbl, tasten_zif->value() ? "Display" : "Gerät", true);
+  {
+    static const char *AU[] = {"Wie Tastatur", "Display", "Gerät"};
+    wert(tasten_auto_lbl, AU[std::max(0, std::min(2, (int) tasten_auto->value()))], true);
+  }
+  eingabewahl::modus_zeigen();
   static const char *ZU[] = {"Schließt Touchpad", "Zurück am Gerät", "Rechtsklick"};
   wert(maus_zurueck_lbl, ZU[std::max(0, std::min(2, (int) maus_zurueck->value()))], true);
-  lv_label_set_text(h_maus_dpad, maus_dpad->value()
-      ? "Display: Im Touchpad bewegen die Pfeiltasten den Zeiger (halten = schneller), OK = Klick, OK halten + Pfeile = Ziehen, Kanal +/- = Scrollen, Zurück lang = Knöpfe wählen. In Tastatur und Ziffern wählen die Pfeile die Tasten. Umschalten: Knopf oben rechts oder die Umschalttaste (Konfigurator, Standard OK lang)."
-      : "Gerät: In Touchpad, Tastatur und Ziffern steuern die Tasten wie auf der Startseite das Gerät der Aktivität. Umschalten: Knopf oben rechts oder die Umschalttaste (Konfigurator, Standard OK lang).");
+  lv_label_set_text(h_maus_dpad, "Tasten je Ansicht: Display = Pfeile bewegen den Zeiger (Touchpad) bzw. wählen die Tasten auf dem Display, Gerät = alle Tasten steuern wie auf der Startseite das Gerät der Aktivität. \"Von selbst geöffnet\" gilt, wenn die Tastatur von selbst aufgeht (Textfeld am Streamer, Home Assistant). Umschalten in der Ansicht: Knopf oben rechts oder die Umschalttaste (Standard OK lang).");
   lv_label_set_text(h_plaetze, neustart_spaeter->is_running()
       ? "Maus geändert: Die Remote startet 8 s nach der letzten Änderung neu (die Bluetooth-Tabelle ändert sich). Danach das Gerät einmal neu koppeln."
       : "Platz antippen, dann Verbinden / Koppeln / Löschen. Eingabe je Platz antippen zum Weiterschalten: Nur Tasten (Fernseher, Streamer) > Maus (Touchpad) > Tastatur (Buchstaben, Makros) > Maus + Tastatur. Danach das Gerät einmal neu koppeln.");
@@ -146,13 +152,31 @@ inline void fw_status(const std::string &text, int stufe) {
 
 namespace eingabewahl {
 // Tastenmodus Display <-> Geraet umschalten (Kopfzeilen-Knopf, Umschalttaste, Funktion "eingabe_tasten")
+// Schaltet die Einstellung der gerade offenen Ansicht (2026-12-14): Touchpad, Tastatur, Ziffern oder "von selbst".
+// Ausserhalb der drei Ansichten (Funktion auf einer Taste): das Touchpad.
 inline void tasten_umschalten() {
-  maus_dpad->value() = !maus_dpad->value();
+  const char *t;
+  if (cur_page->value() == 41 && !gestenseite::namen_eingabe()) {
+    const bool display = !kbd_display();
+    if (kbd_auto()) {
+      tasten_auto->value() = display ? 1 : 2;
+      t = display ? "Von selbst geöffnet: Display" : "Von selbst geöffnet: Gerät";
+    } else if (kbd_mode->value() == 0) {
+      tasten_zif->value() = display;
+      t = display ? "Ziffern: Display" : "Ziffern: Gerät";
+    } else {
+      tasten_kbd->value() = display;
+      t = display ? "Tastatur: Display" : "Tastatur: Gerät";
+    }
+  } else {
+    maus_dpad->value() = !maus_dpad->value();
+    t = maus_dpad->value() ? "Touchpad: Display" : "Touchpad: Gerät";
+  }
   modus_zeigen();
   extras::touchpad_auffrischen();
-  gesten::hinweis(maus_dpad->value() ? "Tasten: Display" : "Tasten: Gerät");
+  gesten::hinweis(t);
   // Tastatur: Markierung in der Matrix/Kopfzeile weg, wenn die Tasten jetzt dem Geraet gehoeren
-  if (!maus_dpad->value() && cur_page->value() == 41) {
+  if (cur_page->value() == 41 && !kbd_display()) {
     lv_buttonmatrix_clear_button_ctrl_all(kbd_matrix->obj, LV_BUTTONMATRIX_CTRL_CHECKED);
     kbd_sel->value() = -1;
     kbd_kopf->value() = -1;

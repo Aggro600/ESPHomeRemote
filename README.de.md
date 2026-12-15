@@ -197,7 +197,7 @@ genau aus wie das Display.</td>
 | **OpenRemote Rev6** | Adafruit 2770 | ✅ | Im Konfigurator *Einstellungen › Hardware › Display* auf **Adafruit** stellen – dann mit Schutz gegen Geistertipps. |
 | **OMOTE Rev5** | Adafruit 2770 | ✅ | Display wie oben auf **Adafruit**. Kein Mikrofon: Sprachfunktionen blendet die Remote selbst aus. Laden über die Pogo-Pins des Docks braucht den 5-V-Eingang der Rev6. |
 | OMOTE Rev3 / Rev4 | – | ❌ | ESP32-PICO ohne PSRAM – zu wenig Speicher für diese Firmware. |
-| beliebig | BuyDisplay mit ST7789-Chip | ❌ | Anderer Displaychip, noch nicht unterstützt. |
+| beliebig | BuyDisplay mit ST7789-Chip | 🧪 | Erkennt die Remote beim Einschalten selbst, nichts einzustellen. Noch nicht an einem echten Panel getestet – Rückmeldung willkommen. |
 
 Nach dem ersten Aufspielen startet jede Remote mit dem BuyDisplay. **Sieht das Bild aus wie ein Negativ?** Dann **Rot + Blau 5 Sekunden gleichzeitig halten** – das Display schaltet sofort um. Dasselbe geht an der Remote unter *Einstellungen › Wartung & Tests › Hardware* und im Konfigurator. Ob ein Mikrofon da ist, erkennt die Remote nach dem Start selbst.
 

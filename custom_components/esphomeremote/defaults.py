@@ -160,6 +160,9 @@ EINST_STANDARD: dict = {
     'maus_dpad': True,
     'maus_dpad_tempo': 100,
     'maus_zurueck': 1,
+    'tasten_kbd': False,   # Tastenmodus Tastatur: False = Geraet, True = Display (2026-12-14)
+    'tasten_zif': False,   # Ziffern
+    'tasten_auto': 2,      # von selbst geoeffnete Tastatur: 0 wie Tastatur/Ziffern, 1 Display, 2 Geraet
     'eingabe_taste': 34,   # Umschalttaste Tastenmodus Touchpad/Tastatur (OK)
     'eingabe_geste': 2,    # 0 aus, 1 kurz, 2 lang, 3 doppelt
     'gesten_an': False,

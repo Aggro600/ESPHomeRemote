@@ -27,6 +27,10 @@ inline bool mic_da() {
 
 // Kurztext fuer die Remote und den Konfigurator
 inline const char *display_name() { return adafruit() ? "Adafruit" : "BuyDisplay"; }
+// Display-Chip (2026-12-15): beim Kaltstart erkannt (ili9341_i80 chip_erkennen_). Angezeigt nur, wenn es nicht der
+// uebliche ILI9341 ist - fuer alle bisherigen Remotes aendert sich nichts.
+inline bool st7789() { return main_display->chip() == 1; }
+inline std::string display_text() { return std::string(display_name()) + (st7789() ? " · ST7789" : ""); }
 inline const char *mic_text() {
   switch (hw_mic->value()) {
     case 1: return "Vorhanden";

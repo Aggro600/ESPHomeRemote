@@ -1,4 +1,6 @@
 #include "tca8418.h"
+
+#include <cstdint>
 #include <esp_sleep.h>
 
 #include <algorithm>
@@ -93,9 +95,14 @@ void TCA8418Component::loop() {
     // Weitere Druecke der Weck-Taste waehrend des Starts (2026-11-06): man drueckt nochmal, weil das Display noch nicht
     // da ist. Sie kommen hier ohne Abstand an und galten als Doppeldruck (bei der Menuetaste "Display aus": an, sofort
     // wieder aus). Nur das erste Druecken und Loslassen zaehlt, die Wiederholungen fallen weg.
-    bool weck_durch = false, extra_gedrueckt = false;
+    // Doppeldruck beim Aufwachen (2026-12-15, Nutzer: "Doppeldruck direkt nach dem Wecken wird nicht erkannt"): der
+    // ERSTE weitere Druck zaehlt doch, wenn die Taste eine Doppel-Aktion hat und er nachweislich schnell kam
+    // (weck_doppelt_). Dann wird er normal abgespielt - die Belegung erkennt "doppelt".
+    bool weck_durch = false, extra_gedrueckt = false, doppel_unten = false, doppel_gewertet = false;
     uint8_t extra = 0;
-    for (uint8_t e : this->weck_ereignisse_) {
+    size_t los_i = SIZE_MAX;
+    for (size_t i = 0; i < this->weck_ereignisse_.size(); i++) {
+      const uint8_t e = this->weck_ereignisse_[i];
       const uint8_t code = e & 0x7F;
       if (weg && !losgelassen && code == this->weck_taste_) {
         if (!(e & 0x80)) losgelassen = true;
@@ -103,11 +110,29 @@ void TCA8418Component::loop() {
       }
       if (this->weck_taste_ != 0 && code == this->weck_taste_) {
         if (weck_durch) {
+          if ((e & 0x80) && !doppel_gewertet && extra == 0 && los_i != SIZE_MAX) {
+            doppel_gewertet = true;
+            if (this->weck_doppelt_(los_i, i)) {
+              doppel_unten = true;
+              this->weck_druck_ = true;
+              this->handle_event_(e);
+              this->weck_druck_ = false;
+              continue;
+            }
+          }
+          if (!(e & 0x80) && doppel_unten) {
+            doppel_unten = false;
+            this->weck_druck_ = true;
+            this->handle_event_(e);
+            this->weck_druck_ = false;
+            continue;
+          }
           if (e & 0x80) { extra_gedrueckt = true; extra++; } else extra_gedrueckt = false;
           continue;
         }
         if (!(e & 0x80)) {
           weck_durch = true;
+          los_i = i;
           // Lange gehalten (sicher >= 400 ms, key_long_ms): Loslassen erst nach 600 ms abspielen, damit die Belegung
           // "gehalten" erkennt - sonst galt jeder Druck beim Start als kurz
           if (this->weck_druck_ms_ && this->weck_noch_ms_ >= this->weck_druck_ms_ + 400) {
@@ -122,6 +147,7 @@ void TCA8418Component::loop() {
               this->weck_druck_ = false;
             });
             this->weck_druck_ = false;
+            los_i = SIZE_MAX;   // gehalten: kein Doppeldruck
             continue;
           }
         }
@@ -138,6 +164,8 @@ void TCA8418Component::loop() {
     if (weg) ESP_LOGI(TAG, this->weck_erledigt_ ? "Weck-Taste %u schon beim Start gesendet" : "Weck-Taste %u verworfen (nur wecken)",
                       this->weck_taste_);
     this->weck_ereignisse_.clear();
+    this->weck_von_.clear();
+    this->weck_bis_.clear();
     this->fifo_wake_ = false;
   }
   // Level-driven, not purely edge-driven. The OpenRemote firmware polls the
@@ -150,6 +178,41 @@ void TCA8418Component::loop() {
     }
   }
   this->process_events_();
+}
+
+// Zweiter Druck der Weck-Taste beim Start (2026-12-15): echter Doppeldruck oder Nachdruecken, weil das Display noch
+// dunkel ist? Der Tastenchip speichert keine Zeiten - bekannt ist nur je Ereignis das Fenster [von, bis], in dem es
+// passiert ist. Doppelt, wenn die Taste eine Doppel-Aktion hat und
+//   - die Pause Loslassen -> Druecken hoechstens dbl_ms + 60 ms gewesen sein kann (60 ms fuer die Abfragetakte), oder
+//   - beides schon beim allerersten Lesen nach dem Aufwachen (bis 700 ms) im Chip stand - so frueh drueckt niemand nach.
+// Sonst wie seit 2026-11-06: der weitere Druck faellt weg.
+}  // namespace tca8418
+}  // namespace esphome
+// Weckprotokoll der Remote (esphomeremote-pm.h) - schwach, damit der Treiber auch ohne es baut (Hardware-Test)
+extern void weck_log(const char *s) __attribute__((weak));
+namespace esphome {
+namespace tca8418 {
+
+bool TCA8418Component::weck_doppelt_(size_t los, size_t druck) {
+  if (los >= this->weck_von_.size() || druck >= this->weck_von_.size()) return false;
+  const uint32_t lv = this->weck_von_[los], lb = this->weck_bis_[los];
+  const uint32_t dv = this->weck_von_[druck], db = this->weck_bis_[druck];
+  const uint32_t max_pause = db > lv ? db - lv : 0;
+  const uint32_t min_pause = dv > lb ? dv - lb : 0;
+  const bool erst = lv == 0 && dv == 0 && db <= 700;
+  const bool schnell = erst || max_pause <= this->dbl_ms_ + 60;
+  const bool belegt = this->doppel_erlaubt_ && this->doppel_erlaubt_(this->weck_taste_);
+  const bool ja = schnell && belegt;
+  ESP_LOGI(TAG, "Weck-Taste %u: zweiter Druck beim Start, Pause %u-%u ms%s -> %s", this->weck_taste_,
+           (unsigned) min_pause, (unsigned) max_pause, erst ? " (erstes Lesen)" : "",
+           ja ? "Doppeldruck" : !belegt ? "verworfen (keine Doppel-Aktion)" : "verworfen (Nachdruecken)");
+  if (weck_log) {
+    char b[64];
+    snprintf(b, sizeof(b), "2. Druck T%u %u-%ums%s: %s", this->weck_taste_, (unsigned) min_pause, (unsigned) max_pause,
+             erst ? " erst" : "", ja ? "doppelt" : !belegt ? "ohne Doppel" : "verworfen");
+    weck_log(b);
+  }
+  return ja;
 }
 
 void TCA8418Component::weck_zeit_(uint8_t e, uint32_t t) {
@@ -170,11 +233,12 @@ uint8_t TCA8418Component::nachlesen() {
     for (uint8_t i = 0; i < n && i < 10; i++) {
       uint8_t e = 0;
       if (!this->read_reg_(REG_KEY_EVENT_A, e)) break;
-      if ((e & 0x7F) != 0) this->weck_ereignisse_.push_back(e);
+      if ((e & 0x7F) != 0) this->weck_merken_(e, this->letzt_lesen_ms_, t);
       if ((e & 0x80) && this->weck_taste_ == 0) this->weck_taste_ = e & 0x7F;
       this->weck_zeit_(e, t);
     }
     this->weck_noch_(t);
+    this->letzt_lesen_ms_ = t;
   }
   return this->weck_taste_;
 }
@@ -187,13 +251,14 @@ bool TCA8418Component::configure_() {
     g_frueh_tasten.magic = 0;
     for (uint8_t i = 0; i < g_frueh_tasten.n && i < 10; i++) {
       const uint8_t e = g_frueh_tasten.e[i];
-      if ((e & 0x7F) != 0) this->weck_ereignisse_.push_back(e);
+      if ((e & 0x7F) != 0) this->weck_merken_(e, g_frueh_tasten.von[i], g_frueh_tasten.bis[i]);
       if ((e & 0x80) && this->weck_taste_ == 0) this->weck_taste_ = e & 0x7F;
       this->weck_zeit_(e, g_frueh_tasten.druck_ms);
     }
     if (this->weck_druck_ms_) this->weck_druck_ms_ = std::max<uint32_t>(1, g_frueh_tasten.druck_ms);
     if (g_frueh_tasten.noch_ms) this->weck_noch_(g_frueh_tasten.noch_ms);
     if (g_frueh_tasten.gesendet && this->weck_taste_ != 0) this->weck_erledigt_ = true;
+    this->letzt_lesen_ms_ = g_frueh_tasten.zuletzt_ms;
     ESP_LOGI(TAG, "Schnellweg: %u Tastenereignis(se) uebernommen, Weck-Taste %u %s", (unsigned) g_frueh_tasten.n,
              this->weck_taste_, g_frueh_tasten.gesendet ? "schon gesendet" : "normal");
   }
@@ -204,11 +269,12 @@ bool TCA8418Component::configure_() {
     for (uint8_t i = 0; i < n && i < 10; i++) {
       uint8_t e = 0;
       if (!this->read_reg_(REG_KEY_EVENT_A, e)) break;
-      if ((e & 0x7F) != 0) this->weck_ereignisse_.push_back(e);
+      if ((e & 0x7F) != 0) this->weck_merken_(e, this->letzt_lesen_ms_, millis());
       if ((e & 0x80) && this->weck_taste_ == 0) this->weck_taste_ = e & 0x7F;   // erstes Druecken = Weck-Taste
       this->weck_zeit_(e, millis());
     }
     this->weck_noch_(millis());
+    this->letzt_lesen_ms_ = millis();
     if (!this->weck_ereignisse_.empty())
       ESP_LOGI(TAG, "Aufgewacht: %u Tastenereignis(se) gesichert", (unsigned) this->weck_ereignisse_.size());
   }

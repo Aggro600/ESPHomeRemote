@@ -201,7 +201,7 @@ the browser**. Settings sync both ways.
 | **OpenRemote Rev6** | Adafruit 2770 | ✅ | In the configurator set *Settings › Hardware › Display* to **Adafruit** – then with protection against ghost touches. |
 | **OMOTE Rev5** | Adafruit 2770 | ✅ | Set the display to **Adafruit** as above. No microphone: the remote hides the voice features by itself. Charging via the dock's pogo pins needs the 5 V input of the Rev6. |
 | OMOTE Rev3 / Rev4 | – | ❌ | ESP32-PICO without PSRAM – not enough memory for this firmware. |
-| any | BuyDisplay with ST7789 chip | ❌ | Different display chip, not supported yet. |
+| any | BuyDisplay with ST7789 chip | 🧪 | Detected automatically at power-on, nothing to set. Not yet tested on a real panel – feedback welcome. |
 
 After the first flash every remote starts with the BuyDisplay setting. **Does the picture look like a negative?** Then **hold Red + Blue together for 5 seconds** – the display switches right away. The same is on the remote under *Settings › Maintenance & tests › Hardware* and in the configurator. Whether a microphone is fitted, the remote detects by itself after starting.
 

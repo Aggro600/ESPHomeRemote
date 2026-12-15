@@ -1,5 +1,7 @@
 #pragma once
 
+#include <functional>
+
 #include <vector>
 #include <string>
 
@@ -42,6 +44,11 @@ struct FruehEreignisse {
   // Haltezeit der Weck-Taste (2026-12-10): ms seit Start - gedrueckt spaetestens (druck), sicher noch gedrueckt (noch)
   uint16_t druck_ms;
   uint16_t noch_ms;
+  // Doppeldruck beim Aufwachen (2026-12-15): je Ereignis das Zeitfenster, in dem es passiert sein muss (ms seit Start) -
+  // nach dem letzten leeren Lesen (von) und spaetestens beim Lesen (bis). von 0 = schon beim ersten Lesen da.
+  uint16_t von[10];
+  uint16_t bis[10];
+  uint16_t zuletzt_ms;   // letztes Lesen des Schnellwegs (FIFO danach leer)
 };
 static const uint32_t FRUEH_MAGIC = 0x46525548u;   // "FRUH"
 extern FruehEreignisse g_frueh_tasten;
@@ -64,6 +71,14 @@ class TCA8418Component : public Component, public i2c::I2CDevice {
   uint8_t nachlesen();
   // INT oben, keine neuen Ereignisse: eine gedrueckte Weck-Taste ist sicher noch gedrueckt (Haltezeit, s. weck_noch_)
   void weck_noch_jetzt() { this->weck_noch_(millis()); }
+  // INT oben (2026-12-15): bis jetzt kein neues Ereignis - engt das Zeitfenster des naechsten ein
+  void fifo_leer_jetzt() { this->letzt_lesen_ms_ = millis(); }
+  // Doppeldruck beim Aufwachen (2026-12-15): hat die Weck-Taste in der aktuellen Belegung eine Doppel-Aktion?
+  // dbl_ms = key_dbl_ms. Ohne Pruefung bleibt es beim alten Verhalten (weitere Druecke beim Start fallen weg).
+  void set_weck_doppel(std::function<bool(uint8_t)> f, uint32_t dbl_ms) {
+    this->doppel_erlaubt_ = std::move(f);
+    this->dbl_ms_ = dbl_ms;
+  }
   // 2026-12-10: die Weck-Taste ist in den gesicherten Ereignissen schon wieder losgelassen (kurzer Druck moeglich)
   bool weck_losgelassen() const {
     bool gedrueckt = false;
@@ -113,6 +128,16 @@ class TCA8418Component : public Component, public i2c::I2CDevice {
   bool weck_erledigt_{false};
   uint8_t loslassen_ignorieren_{0};
   std::vector<uint8_t> weck_ereignisse_;   // FIFO-Inhalt vom Aufwachen, vor dem Einstellen gesichert (FORK 2026-10-20)
+  std::vector<uint32_t> weck_von_, weck_bis_;   // Zeitfenster je Ereignis (2026-12-15, s. FruehEreignisse)
+  uint32_t letzt_lesen_ms_{0};                 // FIFO zuletzt leer gesehen (ms seit Start)
+  std::function<bool(uint8_t)> doppel_erlaubt_;
+  uint32_t dbl_ms_{160};
+  void weck_merken_(uint8_t e, uint32_t von, uint32_t bis) {
+    this->weck_ereignisse_.push_back(e);
+    this->weck_von_.push_back(von);
+    this->weck_bis_.push_back(bis);
+  }
+  bool weck_doppelt_(size_t los, size_t druck);
   bool weck_druck_{false};
   bool fifo_wake_{false};   // FIFO vom Aufwachen wird gerade ausgewertet (FORK 2026-10-20)
   // Haltezeit der Weck-Taste beim Start (2026-12-10, Nutzer: "Zurueck gehalten loeste nur Zurueck aus"): die gesicherten

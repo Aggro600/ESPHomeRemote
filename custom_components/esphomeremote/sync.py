@@ -34,7 +34,7 @@ VERALTET = ("kb_ziffern",)
 # Hardware der einzelnen Remote (2026-12-14): Display BuyDisplay/Adafruit, Mikrofon da oder nicht (Rev5/Rev6). Haengt am
 # Geraet, nicht an der Person - laeuft im Abgleich nie mit und wird nicht auf neue Remotes kopiert (KonfigData.geraet_dazu,
 # Werkseinstellung, Standard-Einstellungen). mic_erkannt meldet nur das Ergebnis der Erkennung.
-GERAET = ("hw_display", "hw_mic", "mic_erkannt")
+GERAET = ("hw_display", "hw_mic", "mic_erkannt", "disp_chip")
 
 
 def ohne_geraet(werte: dict) -> dict:

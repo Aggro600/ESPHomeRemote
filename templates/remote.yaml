@@ -48,7 +48,7 @@ esphome:
   friendly_name: Remote WZ Remotename
   project:   # Version: setzt tools/release.py, der Konfigurator vergleicht sie mit der Integration (Update-Hinweis)
     name: aggro600.esphomeremote
-    version: "2026.12.14.1"
+    version: "2026.12.15.1"
   # Bringt esp_pm.h fuer die Prozessor-Drosselung mit.
   includes:
     - <esp_flash.h>
@@ -362,6 +362,12 @@ esphome:
               else { snprintf(mk, sizeof(mk), "N%u", wk); bootzeit::mark(mk); }
             };
             fruehtasten::noch_ = []() { id(keypad).weck_noch_jetzt(); };
+            fruehtasten::leer_ = []() { id(keypad).fifo_leer_jetzt(); };
+            // Doppeldruck beim Aufwachen (2026-12-15): ein schneller zweiter Druck der Weck-Taste zaehlt, wenn sie eine
+            // Doppel-Aktion hat (sonst fallen weitere Druecke beim Start weg, s. tca8418 weck_doppelt_)
+            id(keypad).set_weck_doppel([](uint8_t k) {
+              return id(tk_cfg).hat_doppelt(k, id(tk_cfg).tasten_akt(id(activity), id(akt_an)));
+            }, ${key_dbl_ms});
             fruehtasten::starten();
     # Funk des Schnellwegs schliessen, bevor WLAN (250) und dock_direkt (249) ihn selbst einrichten
     - priority: 251
@@ -866,7 +872,9 @@ api:
   reboot_timeout: 0s
   on_client_connected:
     - globals.set: {id: api_ever, value: "true"}
-    - lambda: 'if (id(ps_log_debug)) id(weck_text).publish_state(weck_log_ende(250));'
+    - lambda: |-
+        if (g_weck_melden) { g_weck_melden = false; id(weck_text).publish_state(g_weck_diag); }
+        else if (id(ps_log_debug)) id(weck_text).publish_state(weck_log_ende(250));
     - script.execute: refresh_wifi_bars
     # HA-Symbol gruen erst mit dem Zustands-Abo von HA (kommt kurz nach dem Verbinden), dann Cover nachladen
     - wait_until:
@@ -1651,7 +1659,12 @@ globals:
   - {id: maus_dpad,      type: bool,      restore_value: true,  initial_value: "true"}
   - {id: maus_dpad_tempo, type: int,      restore_value: true,  initial_value: "100"}
   - {id: maus_zurueck,   type: int,       restore_value: true,  initial_value: "1"}
-  # Tastenmodus Touchpad/Tastatur/Ziffern (2026-11-20): maus_dpad gilt fuer alle drei (true Display, false Geraet).
+  # Tastenmodus je Ansicht (2026-11-20, getrennt seit 2026-12-14, esphomeremote-mouse.h): true Display, false Geraet.
+  # maus_dpad = Touchpad, tasten_kbd = Tastatur, tasten_zif = Ziffern; tasten_auto = von selbst geoeffnete Tastatur/
+  # Ziffern (Streamer-Textfeld, HA): 0 wie Tastatur bzw. Ziffern, 1 Display, 2 Geraet
+  - {id: tasten_kbd,     type: bool,      restore_value: true,  initial_value: "false"}
+  - {id: tasten_zif,     type: bool,      restore_value: true,  initial_value: "false"}
+  - {id: tasten_auto,    type: int,       restore_value: true,  initial_value: "2"}
   # Umschalttaste: eingabe_taste (Tastencode, 34 = OK), eingabe_geste 0 aus, 1 kurz, 2 lang, 3 doppelt
   - {id: eingabe_taste,  type: int,       restore_value: true,  initial_value: "34"}
   - {id: eingabe_geste,  type: int,       restore_value: true,  initial_value: "2"}
@@ -2870,7 +2883,7 @@ script:
   - id: hw_anzeigen
     then:
       - lambda: |-
-          lv_label_set_text(id(hw_disp_lbl), hw::display_name());
+          lv_label_set_text(id(hw_disp_lbl), hw::display_text().c_str());
           lv_label_set_text(id(h_hwdisp), hw::adafruit()
             ? "Adafruit 2770 (OMOTE Rev5, ältere Rev6): normale Farben, strenge Prüfung gegen Geistertipps."
             : "BuyDisplay ER-TFT028A2-4 (Rev6): Farben umgekehrt. Sieht das Bild wie ein Negativ aus, hier umstellen - oder Rot + Blau 5 s halten.");
@@ -4954,6 +4967,9 @@ script:
               row(id(maus_dpad_btn), nullptr, nullptr);
               row(id(maus_dpad_sld), nullptr, nullptr);
               row(id(maus_zurueck_btn), nullptr, nullptr);
+              row(id(tasten_kbd_btn), nullptr, nullptr);
+              row(id(tasten_zif_btn), nullptr, nullptr);
+              row(id(tasten_auto_btn), nullptr, nullptr);
               row(id(back_ble),    nullptr, nullptr);
               break;
             case 34: // Tasten-Test
@@ -6070,7 +6086,7 @@ script:
           else tasten::seite_zeigen(id(page_keyboard), LV_SCR_LOAD_ANIM_MOVE_LEFT);
   - id: kbd_popup_weg
     then:
-      - lambda: 'id(kbd_popup) = false;'
+      - lambda: 'id(kbd_popup) = false; eingabewahl::von_selbst() = false;'
       - lambda: 'tasten::seite_zeigen(id(page_home), LV_SCR_LOAD_ANIM_MOVE_RIGHT);'
   # Menue ganz oben oeffnen, ohne Erinnerung (Menuetaste lang): alle gemerkten Positionen vergessen.
   - id: open_menu_top
@@ -8709,7 +8725,7 @@ lvgl:
             on_click:
               - lambda: 'id(maus_dpad) = !id(maus_dpad); extras::touchpad_auffrischen();'
             widgets:
-              - label: {text: "Tasten in Touchpad & Tastatur", text_font: a15, styles: [st_grow], long_mode: DOT}
+              - label: {text: "Tasten im Touchpad", text_font: a15, styles: [st_grow], long_mode: DOT}
               - label: {id: maus_dpad_lbl, text: "AN", text_font: a13, text_color: 0x22C55E}
         - obj:
             width: 100%
@@ -8742,6 +8758,36 @@ lvgl:
             widgets:
               - label: {text: "Zurück-Taste", text_font: a15, styles: [st_grow]}
               - label: {id: maus_zurueck_lbl, text: "-", text_font: a13, text_color: 0xF1F3F5}
+        - button:
+            id: tasten_kbd_btn
+            width: 100%
+            height: 44
+            styles: [st_ctrlbtn, st_fx_r10]
+            on_click:
+              - lambda: 'id(tasten_kbd) = !id(tasten_kbd); extras::touchpad_auffrischen();'
+            widgets:
+              - label: {text: "Tasten in der Tastatur", text_font: a15, styles: [st_grow], long_mode: DOT}
+              - label: {id: tasten_kbd_lbl, text: "-", text_font: a13, text_color: 0xF1F3F5}
+        - button:
+            id: tasten_zif_btn
+            width: 100%
+            height: 44
+            styles: [st_ctrlbtn, st_fx_r10]
+            on_click:
+              - lambda: 'id(tasten_zif) = !id(tasten_zif); extras::touchpad_auffrischen();'
+            widgets:
+              - label: {text: "Tasten in den Ziffern", text_font: a15, styles: [st_grow], long_mode: DOT}
+              - label: {id: tasten_zif_lbl, text: "-", text_font: a13, text_color: 0xF1F3F5}
+        - button:
+            id: tasten_auto_btn
+            width: 100%
+            height: 44
+            styles: [st_ctrlbtn, st_fx_r10]
+            on_click:
+              - lambda: 'id(tasten_auto) = (id(tasten_auto) + 1) % 3; extras::touchpad_auffrischen();'
+            widgets:
+              - label: {text: "Von selbst geöffnet", text_font: a15, styles: [st_grow], long_mode: DOT}
+              - label: {id: tasten_auto_lbl, text: "-", text_font: a13, text_color: 0xF1F3F5}
         - label: {id: h_maus_dpad, width: 216, text: " ", text_font: a13, text_color: 0x8B94A3, long_mode: WRAP}
         - label: {hidden: true, text: !lambda "return lv_label_rueckrufe_leeren();"}   # schneller Start, s. esphomeremote-wifi.h
     - id: page_media

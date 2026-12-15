@@ -1035,6 +1035,12 @@ bool TastenKonfig::lang_anders(int taste, int aktivitaet) {
   return !kc.isNull() && !hat_(kc, DOPPELT) && hat_(kc, LANG) && !lang_wie_kurz_(kc);
 }
 
+bool TastenKonfig::hat_doppelt(int taste, int aktivitaet) {
+  if (!aktiv() || taste < 0 || taste >= 110) return false;
+  JsonObjectConst kc = taste_cfg_(aktivitaet, taste);
+  return !kc.isNull() && hat_(kc, DOPPELT);
+}
+
 bool TastenKonfig::weck_frueh(int taste, int aktivitaet, bool dunkel, bool kurz_sicher) {
 #ifdef TK_USE_DIREKT
   if (!aktiv() || direkt_ == nullptr || taste < 0 || taste >= 110) return false;

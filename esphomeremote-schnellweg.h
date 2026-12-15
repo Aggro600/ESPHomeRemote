@@ -160,6 +160,11 @@ static bool senden(const uint8_t mac[6], uint8_t typ, uint32_t param, uint16_t a
 
 static bool tabelle(uint8_t taste, std::vector<uint8_t> &blob, size_t &ab, uint8_t &npak, bool *nur_kurz = nullptr);
 
+// Zeitfenster je Ereignis (2026-12-15, Doppeldruck beim Aufwachen, s. tca8418 weck_doppelt_): von = letztes Lesen davor
+// (0 = erstes Lesen), bis = dieses Lesen - ms seit Start
+static uint16_t ev_von[10], ev_bis[10];
+static uint32_t ev_zuletzt = 0;
+
 // Tasten-Chip lesen. warten_ms > 0 (Bewegung): alle 20 ms nachsehen, bis gedrueckt wurde oder ESPHome startet.
 static int tasten_lesen(uint8_t *ev, int max, uint32_t warten_ms) {
   // Display-Beleuchtung (GPIO9, invertiert) sicher aus, BEVOR ihre Haltung geloest wird (wie on_boot 1100)
@@ -207,10 +212,13 @@ static int tasten_lesen(uint8_t *ev, int max, uint32_t warten_ms) {
       uint8_t reg = 0x03, cnt = 0;
       if (i2c_master_transmit_receive(dev, &reg, 1, &cnt, 1, 50) != ESP_OK) { if (n == 0) n = -1; break; }
       cnt &= 0x0F;
+      const uint32_t jetzt = (uint32_t) (esp_timer_get_time() / 1000);
       for (uint8_t i = 0; i < cnt && n < max; i++) {
         uint8_t r = 0x04, e = 0;
         if (i2c_master_transmit_receive(dev, &r, 1, &e, 1, 50) != ESP_OK) break;
         if ((e & 0x7F) != 0) {
+          ev_von[n] = (uint16_t) ev_zuletzt;
+          ev_bis[n] = (uint16_t) jetzt;
           ev[n++] = e;
           if (e & 0x80) {
             gedrueckt = true;
@@ -226,6 +234,7 @@ static int tasten_lesen(uint8_t *ev, int max, uint32_t warten_ms) {
         const uint8_t clr[2] = {0x02, 0x1F};   // Interrupt-Status loeschen (sonst bleibt INT unten)
         i2c_master_transmit(dev, clr, 2, 50);
       }
+      ev_zuletzt = jetzt;
       if (!gedrueckt) frei = vor;   // bis hier sicher nicht gedrueckt
       else if (!los) noch_ms_ = (uint32_t) (esp_timer_get_time() / 1000);   // Haltezeit fuer den Tasten-Treiber
       if (gedrueckt && pruefen_kurz < 0) {   // andere Halten-Aktion? (Merker in der Weck-Tabelle)
@@ -252,6 +261,58 @@ static int tasten_lesen(uint8_t *ev, int max, uint32_t warten_ms) {
   }
   i2c_del_master_bus(bus);
   return n;
+}
+
+// Nachlauf (2026-12-15, Doppeldruck beim Aufwachen): nach der Weck-Taste bis zum Start von ESPHome (stopp) alle 10 ms
+// weiter in den Tasten-Chip sehen, damit jedes weitere Ereignis ein enges Zeitfenster bekommt. Vorher lag alles bis zum
+// Einrichten des Tastenchips (~1 s) ohne Zeit im Chip - ein schneller Doppeldruck war nicht von Nachdruecken zu
+// unterscheiden. Haengt an f an (hoechstens 10 Ereignisse); haelt die Haltezeit der Weck-Taste aktuell.
+static void nachlauf(esphome::tca8418::FruehEreignisse &f, uint8_t taste) {
+  if (f.n >= 10) return;
+  i2c_master_bus_config_t bc = {};
+  bc.i2c_port = I2C_NUM_0;
+  bc.sda_io_num = GPIO_NUM_20;
+  bc.scl_io_num = GPIO_NUM_19;
+  bc.clk_source = I2C_CLK_SRC_DEFAULT;
+  bc.glitch_ignore_cnt = 7;
+  bc.flags.enable_internal_pullup = true;
+  i2c_master_bus_handle_t bus = nullptr;
+  if (i2c_new_master_bus(&bc, &bus) != ESP_OK) return;
+  i2c_device_config_t dc = {};
+  dc.dev_addr_length = I2C_ADDR_BIT_LEN_7;
+  dc.device_address = 0x34;
+  dc.scl_speed_hz = 400000;
+  i2c_master_dev_handle_t dev = nullptr;
+  if (i2c_master_bus_add_device(bus, &dc, &dev) == ESP_OK) {
+    bool los = false;
+    for (uint8_t i = 0; i < f.n; i++)
+      if ((f.e[i] & 0x7F) == taste && !(f.e[i] & 0x80)) los = true;
+    while (!stopp && f.n < 10) {
+      uint8_t reg = 0x03, cnt = 0;
+      if (i2c_master_transmit_receive(dev, &reg, 1, &cnt, 1, 50) != ESP_OK) break;
+      cnt &= 0x0F;
+      const uint32_t jetzt = (uint32_t) (esp_timer_get_time() / 1000);
+      for (uint8_t i = 0; i < cnt && f.n < 10; i++) {
+        uint8_t r = 0x04, e = 0;
+        if (i2c_master_transmit_receive(dev, &r, 1, &e, 1, 50) != ESP_OK) break;
+        if ((e & 0x7F) == 0) continue;
+        f.von[f.n] = (uint16_t) ev_zuletzt;
+        f.bis[f.n] = (uint16_t) jetzt;
+        f.e[f.n++] = e;
+        if ((e & 0x7F) == taste && !(e & 0x80)) los = true;
+      }
+      if (cnt) {
+        const uint8_t clr[2] = {0x02, 0x1F};
+        i2c_master_transmit(dev, clr, 2, 50);
+      }
+      ev_zuletzt = jetzt;
+      f.zuletzt_ms = (uint16_t) jetzt;
+      if (!los) f.noch_ms = (uint16_t) jetzt;   // Weck-Taste sicher noch gedrueckt
+      vTaskDelay(pdMS_TO_TICKS(10));
+    }
+    i2c_master_bus_rm_device(dev);
+  }
+  i2c_del_master_bus(bus);
 }
 
 // Weck-Tabelle: Pakete der Taste suchen (Format s. key_config::weck_tabelle_speichern)
@@ -308,6 +369,9 @@ static void task(void *) {
   if (n > 0) {
     f.n = (uint8_t) n;
     memcpy(f.e, ev, n);
+    memcpy(f.von, ev_von, sizeof(uint16_t) * n);
+    memcpy(f.bis, ev_bis, sizeof(uint16_t) * n);
+    f.zuletzt_ms = (uint16_t) ev_zuletzt;
     f.gesendet = 0;
     f.druck_ms = (uint16_t) (bewegung ? druck_ms : 1);   // Tastenwecken: schon vor dem Start gedrueckt
     f.noch_ms = (uint16_t) noch_ms_;
@@ -358,6 +422,14 @@ static void task(void *) {
   if (funk) {
     if (bewegung && (bericht.taste == 0 || kurz_offen)) funk_offen = true;   // Uebergabe: offen lassen (s. funk_offen)
     else funk_aus();
+  }
+  if (n > 0 && bericht.taste != 0) nachlauf(f, bericht.taste);
+  else if (n == 0) {   // keine Taste: dem Tasten-Treiber nur sagen, bis wann der Chip sicher leer war (Zeitfenster)
+    f.n = 0;
+    f.gesendet = 0;
+    f.druck_ms = f.noch_ms = 0;
+    f.zuletzt_ms = (uint16_t) ev_zuletzt;
+    f.magic = esphome::tca8418::FRUEH_MAGIC;
   }
   if (messen && bewegung && !druck_ms) xTaskCreatePinnedToCore(lauscher, "lauscher", 2048, nullptr, 3, nullptr, 0);
   bootzeit_e = (uint32_t) (esp_timer_get_time() / 1000);
