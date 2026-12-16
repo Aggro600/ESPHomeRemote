@@ -1,5 +1,17 @@
 # What's new · Was ist neu
 
+## 2026.12.16.1 (2026-12-16)
+
+Completed the English translation (issue #12): configurator, integration messages, announcement card and texts on the display.
+ESPHome entities of remotes and docks get English names when Home Assistant isn't set to German (display name; newly created entities also get English entity IDs). Existing entity IDs, history and automations stay unchanged; nothing changes for German installations.
+
+<details><summary>Deutsch</summary>
+
+Übersetzung ins Englische vervollständigt (Issue #12): Konfigurator, Meldungen der Integration, Durchsage-Karte und Display-Texte.
+ESPHome-Entitäten der Remotes und Docks heißen bei englischem Home Assistant englisch (Anzeigename; neue Entitäten auch englische entity_id). Bestehende entity_ids, Verlauf und Automationen bleiben unverändert; bei deutschem Home Assistant ändert sich nichts.
+
+</details>
+
 ## 2026.12.15.1 (2026-12-15)
 
 Double press now also works when waking from deep sleep (the second press is read instead of discarded). Displays with the ST7789 chip (BuyDisplay variant) are detected automatically - nothing changes for existing remotes. Wake log reports the double-press decision and display chip.

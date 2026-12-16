@@ -33,6 +33,7 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import discovery, entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event
 
+from .i18n import t as _t
 from .ir_encoder import PROTOKOLLE, kodieren
 
 _LOGGER = logging.getLogger(__name__)
@@ -399,7 +400,7 @@ async def ws_hw_testcode(hass: HomeAssistant, connection: websocket_api.ActiveCo
         if msg.get("schritt"):
             zeiten, f = kodieren(msg["schritt"])
             if len(zeiten) > 400:
-                raise ServiceValidationError(f"Befehl zu lang für den Test ({len(zeiten)} Zeiten, höchstens 400)")
+                raise ServiceValidationError(_t(None, f"Befehl zu lang für den Test ({len(zeiten)} Zeiten, höchstens 400)"))
             await hass.services.async_call("esphome", f"{slug}_testcode",
                                            {"zeiten": zeiten, "frequenz": int(f), "name": msg["name"]},
                                            blocking=True, context=connection.context(msg))
@@ -449,7 +450,7 @@ class IrBasis:
     async def senden(self, name: str, wdh: int = 1) -> None:
         bf = befehle(self.g)
         if name not in bf:
-            raise ServiceValidationError(f"{self.g['name']}: unbekannter Befehl '{name}'. Möglich: {', '.join(bf)}")
+            raise ServiceValidationError(_t(None, f"{self.g['name']}: unbekannter Befehl '{name}'. Möglich: {', '.join(bf)}"))
         for i in range(max(1, wdh)):
             if i:
                 await asyncio.sleep(0.15)
@@ -481,7 +482,7 @@ class IrBasis:
             self.z["an"] = an
             self._melden()
         else:
-            raise ServiceValidationError(f"{self.g['name']}: kein Ein/Aus-Befehl")
+            raise ServiceValidationError(_t(None, f"{self.g['name']}: kein Ein/Aus-Befehl"))
 
 
 def zustand_unbekannt(state) -> bool:

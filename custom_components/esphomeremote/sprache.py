@@ -32,6 +32,7 @@ from homeassistant.components import websocket_api
 from homeassistant.components.http import HomeAssistantView
 from homeassistant.core import Context, HomeAssistant
 
+from .i18n import t as _t
 from .ble_link import _ima_decode
 
 _LOGGER = logging.getLogger(__name__)
@@ -420,13 +421,13 @@ class DurchsageWebView(HomeAssistantView):
 
     async def post(self, request: web.Request) -> web.Response:
         if int(request.query.get("rate") or RATE) != RATE:
-            return self.json({"ok": False, "text": "16 kHz erwartet"}, 400)
+            return self.json({"ok": False, "text": _t(self.hass, "16 kHz erwartet")}, 400)
         ziel = str(request.query.get("ziel") or "").strip()
         if ziel and not ziel.startswith("media_player."):
             return self.json({"ok": False, "text": "ziel: media_player.…"}, 400)
         pcm = await request.read()
         if len(pcm) > RATE * 2 * 65:   # hoechstens etwa eine Minute
-            return self.json({"ok": False, "text": "Zu lang (höchstens 60 s)"}, 400)
+            return self.json({"ok": False, "text": _t(self.hass, "Zu lang (höchstens 60 s)")}, 400)
         q: asyncio.Queue = asyncio.Queue()
         for i in range(0, len(pcm) - len(pcm) % 2, 8192):
             q.put_nowait(pcm[i:i + 8192])
@@ -445,7 +446,7 @@ class DurchsageWebView(HomeAssistantView):
             return self.json({"ok": False, "text": str(err)})
         fehler = [t for typ, t in meldungen if typ == 4]
         text = fehler[0] if fehler else next((t for typ, t in meldungen if typ == 2), "")
-        return self.json({"ok": not fehler, "text": text})
+        return self.json({"ok": not fehler, "text": _t(self.hass, text)})   # Dashboard-Karte: in der HA-Sprache
 
 
 # ---------------------------------------------------------------------------------------------- Konfigurator

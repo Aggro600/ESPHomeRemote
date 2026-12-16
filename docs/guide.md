@@ -157,9 +157,9 @@ Easiest: in the configurator **Workshop → New remote**. By hand: another devic
 Some built-in pages (home screen player, doorbell, sleep timer) need entities. Choose them in the configurator
 under *Verknüpfungen* (links) – no firmware change needed.
 
-**Battery level (and other remote sensors) show "nicht verfügbar" (unavailable).**
-With the dock, the remote's Wi-Fi is usually off, so the ESPHome entities of the remote (`sensor.<remote>_akkustand`
-…) are unavailable – that is expected. The remote sends its values through the dock instead, and the integration
+**Battery level (and other remote sensors) show "unavailable".**
+With the dock, the remote's Wi-Fi is usually off, so the ESPHome entities of the remote (`sensor.<remote>_battery_level`,
+on older or German installations `sensor.<remote>_akkustand` …) are unavailable – that is expected. The remote sends its values through the dock instead, and the integration
 creates its own entities for them automatically (nothing to set up):
 `sensor.esphomeremote_<remote>_akkustand`, `…_akkuspannung`, `binary_sensor.esphomeremote_<remote>_ladekabel`
 (name ending "(über Dock)"). Use these in dashboards and automations; battery level and voltage also have long-term

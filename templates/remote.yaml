@@ -48,7 +48,7 @@ esphome:
   friendly_name: Remote WZ Remotename
   project:   # Version: setzt tools/release.py, der Konfigurator vergleicht sie mit der Integration (Update-Hinweis)
     name: aggro600.esphomeremote
-    version: "2026.12.15.1"
+    version: "2026.12.16.1"
   # Bringt esp_pm.h fuer die Prozessor-Drosselung mit.
   includes:
     - <esp_flash.h>
@@ -6472,7 +6472,7 @@ script:
             auto z = ESPTime::from_epoch_local(gt);
             snprintf(b, sizeof(b), "%02d.%02d. %02d:%02d", z.day_of_month, z.month, z.hour, z.minute);
             setz(id(ak_geladen), b);
-            snprintf(b, sizeof(b), "vor %s, auf %u %%", akkustat::dauer(jetzt - gt).c_str(),
+            snprintf(b, sizeof(b), sprache::tr("vor %s, auf %u %%"), akkustat::dauer(jetzt - gt).c_str(),
                      (unsigned) lroundf(akkustat::g_akku.geladen_pct10 / 10.0f));
             setz(id(ak_geladen2), b);
           }

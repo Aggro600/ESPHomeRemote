@@ -259,7 +259,7 @@ inline void zeichnen() {
     notiz(std::string("OK schaltet die Taste weiter. Die Geste wirkt dann wie ein kurzer Druck dieser Taste in der aktuellen Aktivität. ") + b);
     if (e.alt) notiz("Diese Geste wurde mit der alten Erkennung angelernt und wirkt erst nach „Neu anlernen“.", 0xFACC15);
     if (e.eigen) {
-      snprintf(b, sizeof(b), "%d Probe%s gespeichert", e.proben, e.proben == 1 ? "" : "n");
+      snprintf(b, sizeof(b), sprache::tr(e.proben == 1 ? "%d Probe gespeichert" : "%d Proben gespeichert"), e.proben);
       zeile("Neu anlernen", b, 0x8B94A3, T_LERNEN);
       zeile("Umbenennen", nullptr, 0, T_NAME);
       zeile(s.loeschen_frage ? "Wirklich löschen? OK = ja" : "Geste löschen", nullptr, 0, T_LOESCHEN);
@@ -407,7 +407,7 @@ inline void auswerten() {
     const float rest = w == 0 ? d12 : w == 1 ? d02 : d01;
     if (rest <= grenze) {
       l.ersetzen = w;
-      snprintf(b, sizeof(b), "Probe %d weicht ab - bitte diese nochmal.", w + 1);
+      snprintf(b, sizeof(b), sprache::tr("Probe %d weicht ab - bitte diese nochmal."), w + 1);
       l.meldung = b;
     } else {
       l.proben.clear();

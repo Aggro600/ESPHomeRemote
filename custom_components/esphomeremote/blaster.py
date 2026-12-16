@@ -19,6 +19,7 @@ import struct
 
 import voluptuous as vol
 
+from .i18n import t as _t
 from .aliases import schema_with_aliases
 
 from homeassistant.const import STATE_UNAVAILABLE
@@ -86,11 +87,11 @@ def sender_liste(hass: HomeAssistant) -> list[dict]:
 async def senden(hass: HomeAssistant, sender: str, zeiten: list[int], f: int = 38000, art: str = "ir",
                  wdh: int = 1, context=None) -> None:
     if not zeiten:
-        raise ServiceValidationError("Kein Code")
+        raise ServiceValidationError(_t(None, "Kein Code"))
     dom = sender.split(".", 1)[0]
     if dom == "infrared":
         if art != "ir":
-            raise ServiceValidationError(f"{sender} kann nur Infrarot senden")
+            raise ServiceValidationError(_t(None, f"{sender} kann nur Infrarot senden"))
         from homeassistant.components.infrared import async_send_command
 
         from .dock import RohBefehl
@@ -102,15 +103,15 @@ async def senden(hass: HomeAssistant, sender: str, zeiten: list[int], f: int = 3
         e = er.async_get(hass).async_get(sender)
         fmt, rf = REMOTE_PLATTFORMEN.get(e.platform if e else "", (None, False))
         if fmt is None:
-            raise ServiceValidationError(f"{sender}: diese Integration nimmt keine rohen Codes an")
+            raise ServiceValidationError(_t(None, f"{sender}: diese Integration nimmt keine rohen Codes an"))
         if art == "rf" and not rf:
-            raise ServiceValidationError(f"{sender} kann kein 433 MHz senden")
+            raise ServiceValidationError(_t(None, f"{sender} kann kein 433 MHz senden"))
         befehl = broadlink_paket(zeiten, art == "rf", max(0, wdh - 1)) if fmt == "broadlink" \
             else f"pronto:{pronto(zeiten, f)}:{max(0, wdh - 1)}"
         await hass.services.async_call("remote", "send_command", {"entity_id": sender, "command": [befehl]},
                                        blocking=True, context=context)
         return
-    raise ServiceValidationError(f"{sender}: kein unterstützter Sender (infrared.* oder remote.* von Broadlink/Xiaomi)")
+    raise ServiceValidationError(_t(None, f"{sender}: kein unterstützter Sender (infrared.* oder remote.* von Broadlink/Xiaomi)"))
 
 
 def _zeiten(text) -> list[int]:
@@ -134,7 +135,7 @@ def registrieren(hass: HomeAssistant) -> None:
         try:
             zeiten = _zeiten(d["code"])
         except (TypeError, ValueError) as err:
-            raise ServiceValidationError(f"Code nicht lesbar: {err}") from err
+            raise ServiceValidationError(_t(None, f"Code nicht lesbar: {err}")) from err
         await senden(hass, d["transmitter"], zeiten, d["carrier"], d["type"], d["repeat"], call.context)
 
     hass.services.async_register(DOMAIN, "blaster_send", dienst, schema=schema_with_aliases("blaster_send", SCHEMA))

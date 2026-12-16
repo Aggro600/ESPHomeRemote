@@ -64,6 +64,8 @@ def t(hass: HomeAssistant | None, text: str) -> str:
         return text
     wb, muster, regeln = _cache[sp]
     s = re.sub(r"\s+", " ", str(text))
+    if s.strip() in wb:   # ganzer Text zuerst (2026-12-16): Zahlen-Regeln zerlegten sonst fertige Saetze
+        return s.replace(s.strip(), wb[s.strip()])
     for m, e in regeln:
         s = m.sub(e, s)
     if s.strip() in wb:

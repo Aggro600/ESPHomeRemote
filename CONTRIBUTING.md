@@ -62,6 +62,11 @@ This is exactly what CI does. A change to the firmware must compile for both.
   English line there. Whole sentences are matched first, then known fragments; patterns with numbers go into `__regeln`.
 - Home Assistant texts (config flow, repairs, services) live in `strings.json` with `translations/en.json` and
   `translations/de.json`. The test suite checks that the three have the same keys.
+- ESPHome entity names in the firmware stay German – they are the stable keys (unique ID, the usual entity ID the
+  integration looks up). If Home Assistant isn't set to German, the integration shows them in English
+  (`frontend/i18n/entities.en.json`) and gives newly created entities English entity IDs; existing entity IDs never
+  change. A new entity in the firmware needs a line there – the test suite checks it.
+- Texts on the remote's display: German in the code, `language/en.json` → `tools/language_gen.py`.
 
 ## Pull requests
 

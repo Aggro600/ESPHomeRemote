@@ -1406,6 +1406,8 @@ async def async_remove_entry(hass: HomeAssistant, entry) -> None:
 async def _starten(hass: HomeAssistant, key: str, devices: list[str]) -> None:
     from .zustaende import holen as zustaende
     zustaende(hass)   # Plattformen der eigenen Zustands-Entitaeten (sensor/binary_sensor) frueh laden
+    from .entity_namen import einrichten as entity_namen
+    entity_namen(hass)   # ESPHome-Entitaeten der Remotes/Docks in der HA-Sprache benennen (2026-12-16, Issue #12)
     kd = KonfigData(hass, key, devices)
     await kd.load()
     hass.data[DOMAIN] = kd

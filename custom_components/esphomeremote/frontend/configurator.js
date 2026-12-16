@@ -200,8 +200,11 @@ function tr(s) {
   if (!I18N.re || s == null) return s;
   // Zeilenumbrueche/Einrueckung aus dem Code wie ein Leerzeichen (so steht es im Woerterbuch, HTML zeigt es ebenso)
   s = String(s).replace(/\s+/g, " ");
+  // ganzer Text zuerst (2026-12-16): sonst zerlegten Zahlen-Regeln ("(\d+) Minuten") fertige Saetze aus dem Woerterbuch
+  let ganz = I18N.wb.get(s.trim());
+  if (ganz) return s.replace(s.trim(), ganz);
   for (const [m, e] of I18N.regeln || []) s = s.replace(m, e);
-  const ganz = I18N.wb.get(s.trim());
+  ganz = I18N.wb.get(s.trim());
   if (ganz) return s.replace(s.trim(), ganz);
   return s.replace(I18N.re, (m) => I18N.wb.get(m) ?? m);
 }

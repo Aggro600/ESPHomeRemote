@@ -16,6 +16,7 @@ Benachrichtigung.
 """
 from __future__ import annotations
 
+from .i18n import t as _t
 import asyncio
 import glob
 import logging
@@ -172,10 +173,10 @@ async def alles_entfernen(hass: HomeAssistant) -> None:
 
     pn.async_create(
         hass,
-        "ESPHomeRemote ist entfernt: Konfigurator, Einstellungen, IR-Datenbank, Bilder und die Streamer-App sind gelöscht. "
-        "Ein Neustart von Home Assistant beendet die letzten Hintergrundaufgaben.\n\n"
-        "Nicht gelöscht: die ESPHome-Dateien der Remotes und Docks in `/config/esphome` und ihre ESPHome-Einträge – "
-        "die gehören zum ESPHome-Add-on. Wer sie nicht mehr braucht, löscht sie dort.",
-        title="ESPHomeRemote entfernt",
+        _t(hass, "ESPHomeRemote ist entfernt: Konfigurator, Einstellungen, IR-Datenbank, Bilder und die Streamer-App sind gelöscht. "
+           "Ein Neustart von Home Assistant beendet die letzten Hintergrundaufgaben.") + "\n\n"
+        + _t(hass, "Nicht gelöscht: die ESPHome-Dateien der Remotes und Docks in `/config/esphome` und ihre ESPHome-Einträge – "
+             "die gehören zum ESPHome-Add-on. Wer sie nicht mehr braucht, löscht sie dort."),
+        title=_t(hass, "ESPHomeRemote entfernt"),
         notification_id="esphomeremote_entfernt_hinweis",
     )

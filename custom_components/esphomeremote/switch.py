@@ -113,14 +113,14 @@ class AktBasis:
         except Exception as err:   # noqa: BLE001 - beim naechsten Verbinden erneut, bis dahin ueber das Dock
             self._wunsch = nr
             if ds is None:
-                raise HomeAssistantError(f"{self.dev}: Aktivität nicht gesetzt ({err})") from err
+                raise HomeAssistantError(_t(None, f"{self.dev}: Aktivität nicht gesetzt ({err})")) from err
             ds.aktivitaet(self.dev, nr)
         finally:
             self.async_write_ha_state()
 
     async def _setzen(self, nr: int) -> None:
         if not self.hass.services.has_service("esphome", f"{self.slug}_aktivitaet_setzen"):
-            raise HomeAssistantError(f"{self.dev}: Firmware kennt 'aktivitaet_setzen' noch nicht (neu flashen)")
+            raise HomeAssistantError(_t(None, f"{self.dev}: Firmware kennt 'aktivitaet_setzen' noch nicht (neu flashen)"))
         self._wunsch = nr
         s = self._sensor
         st = self.hass.states.get(s) if s else None

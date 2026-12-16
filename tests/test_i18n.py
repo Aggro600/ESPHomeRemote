@@ -37,6 +37,10 @@ def test_konfigurator_woerterbuch(integration_pfad):
     for k, v in wb.items():
         assert isinstance(v, str) and v.strip(), f"leere Uebersetzung fuer {k!r}"
     for muster, ersatz in regeln:
+        # Mit dem u-Flag lehnt JavaScript unnoetige Maskierungen ab ("\\ ", "\\-" ausserhalb [...]) - eine kaputte Regel
+        # schaltet die ganze Uebersetzung des Konfigurators ab (2026-12-16 fast passiert: re.escape maskiert Leerzeichen)
+        ohne_klassen = re.sub(r"\[(?:\\.|[^\]])*\]", "", muster)
+        assert not re.search(r"\\[^\\dDwWsSbBpPnrtuxk0-9.*+?^$(){}|\[\]/]", ohne_klassen), f"Regel {muster!r}: Maskierung, die JS (u) ablehnt"
         # JavaScript-Besonderheiten auf Python abbilden (\p{L} usw. kennt re nicht - nur grob pruefen)
         py = re.sub(r"\\p\{\w+\}", "x", muster)
         r = re.compile(py)

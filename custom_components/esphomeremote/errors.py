@@ -92,8 +92,8 @@ class Beobachter:
                 gruende.append(f"Der Fehlerbericht ist geschlossen ({e['issue']['grund'] or 'erledigt'}).")
             gruende += [f"{s['tag']} bringt eine neue Fassung des {f['bibliothek']['name']}." for s in e["bibliothek"] if s["neu"]]
             persistent_notification.async_create(
-                self.hass, _t(self.hass, f"**{f['titel']}**\n\n" + " ".join(gruende)
-                + "\n\nEs lohnt sich, die Umgehung testweise abzuschalten (Konfigurator › Dockingstation › Bekannte Fehler)."),
+                self.hass, f"**{_t(self.hass, f['titel'])}**\n\n" + _t(self.hass, " ".join(gruende))
+                + "\n\n" + _t(self.hass, "Es lohnt sich, die Umgehung testweise abzuschalten (Konfigurator › Dockingstation › Bekannte Fehler)."),
                 title=_t(self.hass, "ESPHomeRemote: Fehler vielleicht behoben"), notification_id=f"esphomeremote_fehler_{f['id']}")
         return e
 

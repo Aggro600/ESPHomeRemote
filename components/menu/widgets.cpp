@@ -600,10 +600,10 @@ void Menue::widget_tick_() {
           std::string t = *lb ? lb : (n != z.attr.end() ? n->second.c_str() : "Timer");
           if (cd) {   // "3D-Drucker · fertig 18:17"
             auto en = z.attr.find(PStr("ende"));
-            if (laeuft && en != z.attr.end() && !en->second.empty()) t += std::string(" · fertig ") + en->second.c_str();
-            else if (!laeuft) t += " · fertig";
-          } else if (z.state == "paused") t += " · Pause";
-          else if (z.state == "idle") t += " · aus";
+            if (laeuft && en != z.attr.end() && !en->second.empty()) t += std::string(sprache::tr(" · fertig ")) + en->second.c_str();
+            else if (!laeuft) t += sprache::tr(" · fertig");
+          } else if (z.state == "paused") t += sprache::tr(" · Pause");
+          else if (z.state == "idle") t += sprache::tr(" · aus");
           lv_label_set_text(it.wo[WR_T_NAME], t.c_str());
         }
       }
@@ -981,7 +981,7 @@ void Menue::licht_zustand_(Item &it) {
   char b[40];
   const int pct = bri_n ? (bri_sum / bri_n * 100 + 127) / 255 : -1;
   if (it.lwahl < 0 && n > 1) {
-    if (an) snprintf(b, sizeof(b), "%d von %d an", an, n);
+    if (an) snprintf(b, sizeof(b), sprache::tr("%d von %d an"), an, n);
     else snprintf(b, sizeof(b), erreichbar ? "alle aus" : "–");
   } else {
     const EntZustand *z = it.lwahl >= 0 ? ez_(la[it.lwahl]["e"] | "") : (n ? ez_(la[0]["e"] | "") : nullptr);

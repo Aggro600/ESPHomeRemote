@@ -11,6 +11,7 @@ from homeassistant.components.media_player import (
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.restore_state import RestoreEntity
 
+from .i18n import t as _t
 from .dock import DOMAIN, VORLAGEN, IrBasis, Verwalter, befehle, quellen
 
 
@@ -106,5 +107,5 @@ class IrMediaPlayer(IrBasis, MediaPlayerEntity, RestoreEntity):
 
     async def async_select_source(self, source: str) -> None:
         if source not in self._q:
-            raise ServiceValidationError(f"Unbekannte Quelle '{source}'. Möglich: {', '.join(self._q)}")
+            raise ServiceValidationError(_t(None, f"Unbekannte Quelle '{source}'. Möglich: {', '.join(self._q)}"))
         await self.senden(self._q[source])

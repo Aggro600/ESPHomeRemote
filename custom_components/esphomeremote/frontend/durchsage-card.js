@@ -172,5 +172,8 @@ if (!customElements.get("esphomeremote-durchsage-card")) {
   customElements.define("esphomeremote-durchsage-card", EsphomeremoteDurchsageCard);
   window.customCards = window.customCards || [];
   window.customCards.push({ type: "esphomeremote-durchsage-card", name: "ESPHomeRemote Durchsage",
-    description: "Durchsage per Mikrofon des Geräts (wie an der Remote) – braucht HTTPS.", preview: false });
+    // Kartenauswahl kennt hass noch nicht: Sprache der Seite (2026-12-16, Issue #12: englisch als Standard)
+    description: String(document.documentElement.lang || navigator.language || "en").toLowerCase().startsWith("de")
+      ? "Durchsage per Mikrofon des Geräts (wie an der Remote) – braucht HTTPS."
+      : "Announcement via this device's microphone (like on the remote) – needs HTTPS.", preview: false });
 }
