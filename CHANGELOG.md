@@ -1,5 +1,15 @@
 # What's new · Was ist neu
 
+## 2026.12.16.2 (2026-12-16)
+
+Display: quick settings tiles (dock, Bluetooth, Wi-Fi: off/on/always/searching …) and the Bluetooth list are now in English too (issues #12/#13).
+
+<details><summary>Deutsch</summary>
+
+Display: Kacheln der Schnelleinstellungen (Dock, Bluetooth, WLAN: aus/an/immer/sucht …) und Bluetooth-Liste jetzt auch auf Englisch (Issue #12/#13).
+
+</details>
+
 ## 2026.12.16.1 (2026-12-16)
 
 Completed the English translation (issue #12): configurator, integration messages, announcement card and texts on the display.

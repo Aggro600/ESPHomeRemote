@@ -2257,5 +2257,18 @@
 "Über das Dock angefragt. Home Assistant baut jetzt die Firmware, danach geht das WLAN kurz an.": "Requested via the dock. Home Assistant is building the firmware now, then Wi-Fi turns on briefly.",
 "Durchsage ist im Konfigurator ausgeschaltet": "Announcements are turned off in the configurator",
 "Zu kurz – Taste halten und sprechen": "Too short – hold the key and speak",
-"Läuft auf": "Playing on"
+"Läuft auf": "Playing on",
+"aus": "off",
+"an": "on",
+"immer": "always",
+"sucht": "searching",
+"nochmal": "again",
+"keins": "none",
+"weg": "gone",
+"direkt": "direct",
+"bereit": "ready",
+"getrennt": "disconnected",
+"verbunden": "connected",
+"endet": "ends",
+"AKTIV": "ACTIVE"
 }
