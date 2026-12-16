@@ -1,5 +1,17 @@
 # What's new · Was ist neu
 
+## 2026.12.16.3 (2026-12-16)
+
+**Dock mode for everyone.** The firmware from the repository is now the same as on the developer's remotes: dock mode (Wi-Fi off, everything via the dock), voice and pictures via the dock, the Dock tile and the switch *Dock mode (Wi-Fi off)* are now available to you too – they were missing from the public firmware before (#13). After the update everything stays as it was until you turn dock mode on (quick settings, menu Energy & waking, or configurator › Connection). The developer tools come along as well (radio measurement, Wi-Fi turn-ons, log buffer …).
+**Wi-Fi tile.** When switching off, the tile now shows "turning off" instead of briefly "on".
+
+<details><summary>Deutsch</summary>
+
+**Dock-Betrieb für alle.** Die Firmware aus dem Repo ist jetzt dieselbe wie auf den Remotes des Entwicklers: Dock-Betrieb (WLAN aus, alles übers Dock), Sprache und Bilder über das Dock, die Dock-Kachel und der Schalter „Dock-Betrieb (WLAN aus)“ sind jetzt auch bei dir da – vorher fehlten sie in der öffentlichen Firmware (#13). Nach dem Update bleibt alles wie bisher, bis du den Dock-Betrieb einschaltest (Schnelleinstellungen, Menü Energie & Wecken oder Konfigurator › Verbindung). Dazu kommen die Entwicklerwerkzeuge (Funk-Messung, WLAN-Einschaltungen, Protokoll-Puffer …).
+**WLAN-Kachel.** Beim Ausschalten zeigt die Kachel jetzt „geht aus“ statt kurz „an“.
+
+</details>
+
 ## 2026.12.16.2 (2026-12-16)
 
 Display: quick settings tiles (dock, Bluetooth, Wi-Fi: off/on/always/searching …) and the Bluetooth list are now in English too (issues #12/#13).

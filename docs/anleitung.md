@@ -306,7 +306,9 @@ Sleeptimer, Bildmodus …). Eine Seite mit einem Klick an deine anderen Remotes 
 Fragen, Ideen und Fotos deiner Einrichtung: [Discussions](https://github.com/Aggro600/ESPHomeRemote/discussions). Wie das Projekt aufgebaut ist, wie es ohne Hardware läuft und wie ein Pull Request aussehen sollte: [CONTRIBUTING.md](https://github.com/Aggro600/ESPHomeRemote/blob/master/CONTRIBUTING.md) (Englisch). Fehlerberichte: bitte die Diagnose-Datei anhängen (Einstellungen → Geräte & Dienste → ESPHomeRemote → ⋮ → Diagnose herunterladen) – sie enthält Versionen und Firmware-Stand, ohne Namen und Adressen.
 
 - `esphomeremote-firmware.yaml` wird aus der Entwickler-Fassung erzeugt (`tools/publish.py`
-  im Entwickler-Setup) – Änderungen bitte dort, nicht hier.
+  im Entwickler-Setup) – Änderungen bitte dort, nicht hier. Es ist dieselbe Firmware wie auf den Remotes des
+  Entwicklers: die Dock-Schicht (Dock-Betrieb, Sprache und Bilder über das Dock) über `esphomeremote-core.yaml`,
+  dazu die Entwicklerwerkzeuge in `esphomeremote-dev-tools.yaml`.
 - Eigene Komponenten in `components/`: Display (`ili9341_i80`), Tastenfeld (`tca8418`), Akku
   (`max17048`), Lagesensor (`lis3dh`), Bluetooth-HID (`espidf_ble_keyboard`, `atv_voice`),
   Konfigurator (`key_config`, `menu`), SD-Karte, Touch (`ft63x6`).

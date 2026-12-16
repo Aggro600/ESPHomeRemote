@@ -312,7 +312,9 @@ timer, picture mode …). Send a page to your other remotes with one click.</td>
 Questions, ideas and photos of your setup: [Discussions](https://github.com/Aggro600/ESPHomeRemote/discussions). How the project is put together, how to run it without hardware and what a pull request should look like: [CONTRIBUTING.md](https://github.com/Aggro600/ESPHomeRemote/blob/master/CONTRIBUTING.md). Bug reports: please attach the diagnostics file (Settings → Devices & services → ESPHomeRemote → ⋮ → Download diagnostics) – it contains versions and firmware state, with names and addresses removed.
 
 - `esphomeremote-firmware.yaml` is generated from the developer version (`tools/publish.py` in the
-  developer setup) – please make changes there, not here.
+  developer setup) – please make changes there, not here. It is the same firmware the developer's remotes run:
+  the dock layer (dock mode, voice and pictures via the dock) on top of `esphomeremote-core.yaml`, plus the
+  developer tools in `esphomeremote-dev-tools.yaml`.
 - Custom components in `components/`: display (`ili9341_i80`), keypad (`tca8418`), battery gauge
   (`max17048`), motion sensor (`lis3dh`), Bluetooth HID (`espidf_ble_keyboard`, `atv_voice`),
   configurator (`key_config`, `menu`), SD card, touch (`ft63x6`).

@@ -29,7 +29,10 @@ OTA_PORT = 3232
 
 
 def _remotes() -> list[dict]:
-    """[{slug, name, ip}] aus remotes.json und secrets.yaml."""
+    """[{slug, name, ip}] aus remotes.json und secrets.yaml. Ohne Entwickler-Einrichtung (keine tools/remotes.json) gibt
+    es keine Bruecke: der ESPHome-Eintrag zeigt dann auf die Remote selbst, auch im Dock-Betrieb (2026-12-16, #13)."""
+    if not (_fw.ESPHOME_DIR / "tools" / "remotes.json").exists():
+        return []
     try:
         rs = json.loads((_fw.ESPHOME_DIR / "tools" / "remotes.json").read_text(encoding="utf-8"))
         sec = (_fw.ESPHOME_DIR / "secrets.yaml").read_text(encoding="utf-8")
