@@ -19,7 +19,12 @@ static inline void dock_hid_kopplung_vorbei() {}
 #include <esp_bt_main.h>
 #include <esp_gatt_common_api.h>
 #include <esp_coexist.h>
+#include <esp_idf_version.h>
+#if ESP_IDF_VERSION_MAJOR >= 6
+#include <psa/crypto.h>   // AES per PSA (2026-12-18): mbedtls/aes.h gibt es ab ESP-IDF 6 (ESPHome 2026.12) nicht mehr
+#else
 #include <mbedtls/aes.h>
+#endif
 #include <cinttypes>
 
 namespace esphome {
@@ -496,11 +501,26 @@ bool DockHid::aufloesen_(const uint8_t bda[6], const uint8_t irk[16]) const {
     uint8_t k[16], in[16] = {0}, out[16];
     for (int i = 0; i < 16; i++) k[i] = dreh ? irk[15 - i] : irk[i];
     in[13] = bda[0]; in[14] = bda[1]; in[15] = bda[2];
+#if ESP_IDF_VERSION_MAJOR >= 6
+    psa_crypto_init();
+    psa_key_attributes_t at = PSA_KEY_ATTRIBUTES_INIT;
+    psa_set_key_usage_flags(&at, PSA_KEY_USAGE_ENCRYPT);
+    psa_set_key_algorithm(&at, PSA_ALG_ECB_NO_PADDING);
+    psa_set_key_type(&at, PSA_KEY_TYPE_AES);
+    psa_set_key_bits(&at, 128);
+    psa_key_id_t key = PSA_KEY_ID_NULL;
+    if (psa_import_key(&at, k, 16, &key) != PSA_SUCCESS) continue;
+    size_t len = 0;
+    psa_status_t st = psa_cipher_encrypt(key, PSA_ALG_ECB_NO_PADDING, in, 16, out, 16, &len);
+    psa_destroy_key(key);
+    if (st != PSA_SUCCESS || len != 16) continue;
+#else
     mbedtls_aes_context c;
     mbedtls_aes_init(&c);
     mbedtls_aes_setkey_enc(&c, k, 128);
     mbedtls_aes_crypt_ecb(&c, MBEDTLS_AES_ENCRYPT, in, out);
     mbedtls_aes_free(&c);
+#endif
     if (out[13] == bda[3] && out[14] == bda[4] && out[15] == bda[5]) return true;
   }
   return false;

@@ -7,13 +7,25 @@
 #include "esphome/components/wifi/wifi_component.h"
 #include "esphome/core/hal.h"
 #include "esphome/core/log.h"
+#include "esphome/core/version.h"
 
+#include <cstdio>
 #include <cstring>
 #include <functional>
 #include <string>
+#include <esp_idf_version.h>
+#if ESP_IDF_VERSION_MAJOR >= 6
+// ESP-IDF 6 (ESPHome 2026.12) deklariert open_memstream nicht mehr, die C-Bibliothek hat es weiter (PM-Bericht in
+// remote-dev-tests.yaml)
+extern "C" FILE *open_memstream(char **, size_t *);
+#endif
 namespace wlan_zugriff {
 struct Sta {
+#if ESPHOME_VERSION_CODE >= VERSION_CODE(2026, 12, 0)   // ab ESPHome 2026.12 feste Groesse statt FixedVector
+  using type = esphome::StaticVector<esphome::wifi::WiFiAP, WIFI_NETWORK_COUNT> esphome::wifi::WiFiComponent::*;
+#else
   using type = esphome::FixedVector<esphome::wifi::WiFiAP> esphome::wifi::WiFiComponent::*;
+#endif
   friend type get(Sta);
 };
 template<typename Tag, typename Tag::type M> struct Rob {

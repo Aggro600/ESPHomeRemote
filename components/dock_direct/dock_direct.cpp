@@ -12,8 +12,13 @@
 #include <esp_random.h>
 #include <esp_wifi.h>
 #include <freertos/FreeRTOS.h>
-#include <mbedtls/md.h>
+#include <esp_idf_version.h>
+#if ESP_IDF_VERSION_MAJOR >= 6
+#include <psa/crypto.h>   // AES per PSA (2026-12-18): mbedtls/aes.h gibt es ab ESP-IDF 6 (ESPHome 2026.12) nicht mehr
+#else
 #include <mbedtls/aes.h>
+#include <mbedtls/md.h>
+#endif
 #include <atomic>
 #include <cstring>
 #include <algorithm>
@@ -149,7 +154,26 @@ bool DockDirekt::mac_lesen(const char *s, uint8_t out[6]) {
 }
 
 void DockDirekt::hmac_(const uint8_t mac[6], const uint8_t *d, size_t n, uint8_t out[8]) const {
-  uint8_t voll[32];
+  uint8_t voll[32] = {};
+#if ESP_IDF_VERSION_MAJOR >= 6
+  // HMAC-SHA256 per PSA: mbedtls_md_hmac_* gibt es ab ESP-IDF 6 (mbedTLS 4) nicht mehr
+  psa_crypto_init();
+  psa_key_attributes_t at = PSA_KEY_ATTRIBUTES_INIT;
+  psa_set_key_usage_flags(&at, PSA_KEY_USAGE_SIGN_MESSAGE);
+  psa_set_key_algorithm(&at, PSA_ALG_HMAC(PSA_ALG_SHA_256));
+  psa_set_key_type(&at, PSA_KEY_TYPE_HMAC);
+  psa_key_id_t key = PSA_KEY_ID_NULL;
+  if (psa_import_key(&at, (const uint8_t *) schluessel_.data(), schluessel_.size(), &key) == PSA_SUCCESS) {
+    psa_mac_operation_t op = PSA_MAC_OPERATION_INIT;
+    size_t len = 0;
+    if (psa_mac_sign_setup(&op, key, PSA_ALG_HMAC(PSA_ALG_SHA_256)) != PSA_SUCCESS || psa_mac_update(&op, mac, 6) != PSA_SUCCESS ||
+        psa_mac_update(&op, d, n) != PSA_SUCCESS || psa_mac_sign_finish(&op, voll, sizeof(voll), &len) != PSA_SUCCESS) {
+      psa_mac_abort(&op);
+      memset(voll, 0, sizeof(voll));
+    }
+    psa_destroy_key(key);
+  }
+#else
   mbedtls_md_context_t c;
   mbedtls_md_init(&c);
   mbedtls_md_setup(&c, mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), 1);
@@ -158,6 +182,7 @@ void DockDirekt::hmac_(const uint8_t mac[6], const uint8_t *d, size_t n, uint8_t
   mbedtls_md_hmac_update(&c, d, n);
   mbedtls_md_hmac_finish(&c, voll);
   mbedtls_md_free(&c);
+#endif
   memcpy(out, voll, 8);
 }
 
@@ -199,6 +224,17 @@ void DockDirekt::setup() {
   g_schnell.magic = SCHNELL_MAGIC;
   {   // AES-Schluessel fuer HTTP ueber das Dock: SHA-256("dock-http" + Schluessel), erste 16 Byte
     uint8_t h[32];
+#if ESP_IDF_VERSION_MAJOR >= 6
+    psa_crypto_init();
+    psa_hash_operation_t op = PSA_HASH_OPERATION_INIT;
+    size_t len = 0;
+    if (psa_hash_setup(&op, PSA_ALG_SHA_256) != PSA_SUCCESS || psa_hash_update(&op, (const uint8_t *) "dock-http", 9) != PSA_SUCCESS ||
+        psa_hash_update(&op, (const uint8_t *) schluessel_.data(), schluessel_.size()) != PSA_SUCCESS ||
+        psa_hash_finish(&op, h, sizeof(h), &len) != PSA_SUCCESS) {
+      psa_hash_abort(&op);
+      ESP_LOGE(TAG, "SHA-256 fehlgeschlagen");
+    }
+#else
     mbedtls_md_context_t c;
     mbedtls_md_init(&c);
     mbedtls_md_setup(&c, mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), 0);
@@ -207,6 +243,7 @@ void DockDirekt::setup() {
     mbedtls_md_update(&c, (const unsigned char *) schluessel_.data(), schluessel_.size());
     mbedtls_md_finish(&c, h);
     mbedtls_md_free(&c);
+#endif
     memcpy(http_key_, h, 16);
   }
   bereit_();
@@ -1072,12 +1109,35 @@ void DockDirekt::aes_ctr_(uint8_t typ, uint32_t sitzung, uint32_t nr, uint32_t i
   u32_setzen(nonce + 1, sitzung);
   u32_setzen(nonce + 5, nr);
   u32_setzen(nonce + 9, id);
+#if ESP_IDF_VERSION_MAJOR >= 6
+  (void) block;
+  // AES-128-CTR, Zaehler = ganzer 16-Byte-Block big-endian (wie mbedtls_aes_crypt_ctr); PSA kann nicht in-place
+  psa_crypto_init();
+  psa_key_attributes_t at = PSA_KEY_ATTRIBUTES_INIT;
+  psa_set_key_usage_flags(&at, PSA_KEY_USAGE_ENCRYPT);
+  psa_set_key_algorithm(&at, PSA_ALG_CTR);
+  psa_set_key_type(&at, PSA_KEY_TYPE_AES);
+  psa_set_key_bits(&at, 128);
+  psa_key_id_t key = PSA_KEY_ID_NULL;
+  if (psa_import_key(&at, http_key_, 16, &key) != PSA_SUCCESS) { ESP_LOGE(TAG, "AES: Schluessel-Import fehlgeschlagen"); return; }
+  std::vector<uint8_t> aus(n);
+  psa_cipher_operation_t op = PSA_CIPHER_OPERATION_INIT;
+  size_t l1 = 0, l2 = 0;
+  bool ok = psa_cipher_encrypt_setup(&op, key, PSA_ALG_CTR) == PSA_SUCCESS && psa_cipher_set_iv(&op, nonce, 16) == PSA_SUCCESS &&
+            psa_cipher_update(&op, d, n, aus.data(), n, &l1) == PSA_SUCCESS &&
+            psa_cipher_finish(&op, aus.data() + l1, n - l1, &l2) == PSA_SUCCESS && l1 + l2 == n;
+  if (!ok) psa_cipher_abort(&op);
+  psa_destroy_key(key);
+  if (ok) memcpy(d, aus.data(), n);
+  else ESP_LOGE(TAG, "AES-CTR fehlgeschlagen");
+#else
   size_t off = 0;
   mbedtls_aes_context a;
   mbedtls_aes_init(&a);
   mbedtls_aes_setkey_enc(&a, http_key_, 128);
   mbedtls_aes_crypt_ctr(&a, n, &off, nonce, block, d, d);
   mbedtls_aes_free(&a);
+#endif
 }
 
 bool DockDirekt::http_paket_(const uint8_t mac[6], Typ typ, uint32_t id, const uint8_t *d, size_t n, std::vector<uint8_t> &p) {

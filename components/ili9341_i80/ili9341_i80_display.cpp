@@ -119,10 +119,10 @@ void ILI9341I80Display::setup() {
   this->chip_erkennen_();
 
   esp_lcd_i80_bus_config_t bus_config{};
-  bus_config.dc_gpio_num = this->dc_pin_->get_pin();
-  bus_config.wr_gpio_num = this->wr_pin_->get_pin();
+  bus_config.dc_gpio_num = static_cast<gpio_num_t>(this->dc_pin_->get_pin());
+  bus_config.wr_gpio_num = static_cast<gpio_num_t>(this->wr_pin_->get_pin());
   bus_config.clk_src = LCD_CLK_SRC_DEFAULT;
-  for (size_t i = 0; i < 8; i++) bus_config.data_gpio_nums[i] = this->data_pins_[i]->get_pin();
+  for (size_t i = 0; i < 8; i++) bus_config.data_gpio_nums[i] = static_cast<gpio_num_t>(this->data_pins_[i]->get_pin());
   bus_config.bus_width = 8;
   bus_config.max_transfer_bytes = static_cast<size_t>(this->width_) * this->height_ * BYTES_PER_PIXEL;
   bus_config.dma_burst_size = 64;
@@ -135,7 +135,7 @@ void ILI9341I80Display::setup() {
   }
 
   esp_lcd_panel_io_i80_config_t io_config{};
-  io_config.cs_gpio_num = this->cs_pin_ != nullptr ? this->cs_pin_->get_pin() : -1;
+  io_config.cs_gpio_num = this->cs_pin_ != nullptr ? static_cast<gpio_num_t>(this->cs_pin_->get_pin()) : GPIO_NUM_NC;
   io_config.pclk_hz = this->pclk_hz_;
   // Every transfer is waited on before its source buffer is handed back (see
   // draw_pixels_at), so nothing is ever queued behind anything else - depth 2

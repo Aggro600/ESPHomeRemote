@@ -66,9 +66,19 @@ SMP_WRAPS = ("smp_proc_pair_cmd", "smp_check_auth_req", "btm_sec_clear_ble_keys"
 def _idf_betroffen():
     try:
         from esphome.components.esp32 import idf_version
-        return idf_version() >= cv.Version(5, 5, 6)
+        if idf_version() < cv.Version(5, 5, 6):
+            return False
     except (ImportError, AttributeError, TypeError):
         return True
+    # Ab ESPHome 2026.12 bringt esp32_ble denselben Schutz selbst mit (bluedroid_bond_keys.c, esp-idf#19322) und
+    # umleitet dieselben Funktionen - dann unseren weglassen, sonst doppelte Definition beim Linken.
+    try:
+        from esphome.components.esp32_ble import _drops_bond_keys, idf_private_headers_supported
+        if idf_private_headers_supported() and _drops_bond_keys(idf_version()):
+            return False
+    except ImportError:
+        pass
+    return True
 
 
 async def to_code(config):

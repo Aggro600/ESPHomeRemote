@@ -1,5 +1,15 @@
 # What's new · Was ist neu
 
+## 2026.12.18.1 (2026-12-18)
+
+**ESPHome 2026.12.** The remote and the dock now build with ESPHome 2026.12 (new ESP-IDF 6) – the build failed before. With older ESPHome versions the firmware stays unchanged.
+
+<details><summary>Deutsch</summary>
+
+**ESPHome 2026.12.** Remote und Dock lassen sich jetzt auch mit ESPHome 2026.12 bauen (neues ESP-IDF 6) – vorher brach der Bau ab. Mit älteren ESPHome-Versionen bleibt die Firmware unverändert.
+
+</details>
+
 ## 2026.12.16.3 (2026-12-16)
 
 **Dock mode for everyone.** The firmware from the repository is now the same as on the developer's remotes: dock mode (Wi-Fi off, everything via the dock), voice and pictures via the dock, the Dock tile and the switch *Dock mode (Wi-Fi off)* are now available to you too – they were missing from the public firmware before (#13). After the update everything stays as it was until you turn dock mode on (quick settings, menu Energy & waking, or configurator › Connection). The developer tools come along as well (radio measurement, Wi-Fi turn-ons, log buffer …).

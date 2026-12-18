@@ -354,6 +354,7 @@ api:
         - lambda: |-
             char *buf = nullptr;
             size_t len = 0;
+            // open_memstream: unter ESP-IDF 6 in esphomeremote-wifi.h deklariert
             FILE *f = open_memstream(&buf, &len);
             if (f == nullptr) return;
             esp_pm_dump_locks(f);

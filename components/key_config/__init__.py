@@ -42,6 +42,16 @@ CONFIG_SCHEMA = cv.All(cv.Schema(
 
 
 async def to_code(config):
+    # ESP-IDF 6 (ESPHome 2026.12, GCC 15) auf Xtensa (Remote = ESP32-S3): grosse Funktionen der Remote liegen sonst zu
+    # weit von ihrem Literal-Pool weg ("l32r: literal target out of range") - Literale in den Code-Abschnitt legen.
+    try:
+        from esphome.components.esp32 import get_esp32_variant, idf_version
+
+        if idf_version() >= cv.Version(6, 0, 0) and get_esp32_variant() in ("ESP32", "ESP32S2", "ESP32S3"):
+            # add_build_flag reicht ab 2026.12 nur -D/-W/-Wl weiter; C++-Flags gehen ungefiltert durch
+            cg.add_cxx_build_flag("-mtext-section-literals")
+    except (ImportError, KeyError, AttributeError):
+        pass
     var = cg.new_Pvariable(config[CONF_ID])
     await cg.register_component(var, config)
     cg.add(var.set_host(config["host"]))
