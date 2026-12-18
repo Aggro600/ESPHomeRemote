@@ -13,7 +13,12 @@
 #include <string>
 namespace wlan_zugriff {
 struct Sta {
+#ifdef WIFI_NETWORK_COUNT
+  // ESPHome >= 2026.12: sta_ ist StaticVector<WiFiAP, WIFI_NETWORK_COUNT> (2026-12-18)
+  using type = esphome::StaticVector<esphome::wifi::WiFiAP, WIFI_NETWORK_COUNT> esphome::wifi::WiFiComponent::*;
+#else
   using type = esphome::FixedVector<esphome::wifi::WiFiAP> esphome::wifi::WiFiComponent::*;
+#endif
   friend type get(Sta);
 };
 template<typename Tag, typename Tag::type M> struct Rob {
