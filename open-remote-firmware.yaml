@@ -16,9 +16,9 @@ packages:
   dev: !include esphomeremote-dev-tools.yaml
 
 external_components:
-  - source: {type: git, url: https://github.com/Aggro600/ESPHomeRemote, ref: stabil, path: components}
+  - source: {type: git, url: https://github.com/Jenubis78/ESPHomeRemote, ref: stabil, path: components}
     refresh: 0s
-    # network: ESPHome 2026.9.1 + eine Zeile (API bleibt bei WLAN aus ueber den Tunnel verbunden, s. util.h)
+    # network: ESPHome 2026.12.1 + eine Zeile (API bleibt bei WLAN aus ueber den Tunnel verbunden, s. util.h)
     components: [ha_tunnel, network]
 
 # Alle HTTP-Zugriffe der Remote auf HA (Cover, Klingel-/Kamerabilder, Tasten-/Menue-Konfiguration) gehen ueber den

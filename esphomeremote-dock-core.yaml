@@ -377,7 +377,7 @@ dock_hid:
 # wenn HA gerade nicht laeuft. Seit 2026-10-19 auch HA-Befehle: das Dock ist immer mit HA verbunden und fuehrt sie
 # sofort aus (die Remote muss nach dem Aufwachen nicht erst ihre eigene HA-Verbindung aufbauen). Beschreibung: components/dock_direct/dock_direct.h
 external_components:
-  - source: {type: git, url: https://github.com/Aggro600/ESPHomeRemote, ref: stabil, path: components}
+  - source: {type: git, url: https://github.com/Jenubis78/ESPHomeRemote, ref: stabil, path: components}
     refresh: 0s
     # bluetooth_connection: eigene Fassung (ESPHome 2026.9.1 + Dock-Takt fuer Proxy-Verbindungen, 2026-10-23)
     components: [dock_direct, dock_hid, bluetooth_connection]

@@ -184,7 +184,7 @@ preferences:
   flash_write_interval: 5s
 
 external_components:
-  - source: {type: git, url: https://github.com/Aggro600/ESPHomeRemote, ref: stabil, path: components}
+  - source: {type: git, url: https://github.com/Jenubis78/ESPHomeRemote, ref: stabil, path: components}
     refresh: 0s
     components: [tca8418, ili9341_i80, ft63x6, max17048, sd_card]
 

@@ -29,7 +29,7 @@ namespace esphome::network {
 void fill_ip6_addresses(esp_netif_t *netif, IPAddresses &addresses);
 #endif
 
-/// HALINK (2026-10-05, lokale Aenderung, 2026-11-20 auf ESPHome 2026.11.0 uebertragen): true, solange eine API-Sitzung
+/// HALINK (2026-10-05, lokale Aenderung, 2026-11-20 auf ESPHome 2026.11.0, 2026-12-18 auf 2026.12.1 uebertragen): true, solange eine API-Sitzung
 /// ueber den Bluetooth-Tunnel (components/ha_tunnel) offen ist - sonst wirft der API-Server bei WLAN aus alle Clients raus.
 extern bool g_link_session;
 
