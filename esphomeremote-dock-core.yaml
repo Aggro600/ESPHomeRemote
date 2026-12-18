@@ -71,6 +71,8 @@ esp32:
   flash_size: ${dock_flash}
   framework:
     type: esp-idf
+    # ESP-IDF 5.5.6 festgehalten (2026-12-18), s. esphomeremote-core.yaml (dock_hid braucht mbedtls/aes.h)
+    version: 5.5.6
     sdkconfig_options:
       # Interrupt-Watchdog 300 -> 800 ms (2026-10-22): das Dock startete mehrmals am Tag neu, "Interrupt wdt" im
       # Bluetooth-Controller (r_sch_prog_end_isr) bei Proxy + WLAN + ESP-NOW auf dem einen Funk des C3

@@ -757,6 +757,9 @@ esp32:
   flash_mode: dio
   framework:
     type: esp-idf
+    # ESP-IDF 5.5.6 festgehalten (2026-12-18): ESPHome 2026.12 nimmt sonst IDF 6.1.1 (mbedTLS 4, ohne
+    # mbedtls/aes.h) - dock_direct/dock_hid brauchen die AES-API.
+    version: 5.5.6
     # Pflicht fuer espidf_ble_keyboard: der treibt Bluedroid direkt an und
     # kann sich den Stack mit nichts teilen (kein esp32_ble / NimBLE).
     sdkconfig_options:
