@@ -163,8 +163,6 @@ genau aus wie das Display.</td>
 - **Aktivitäts-Schalter** – je Remote und Aktivität ein Schalter in Home Assistant.
 - **Funkbrücke zu Home Assistant** – Tastenbefehle, Stand (Player, Fernseher, Timer) und Cover gehen per ESP-NOW
   verschlüsselt übers Dock: sofort nach dem Aufwachen, ohne dass die Remote erst eine Verbindung aufbaut.
-- **Kein Dock? Jeder ESP32 geht** – ein ESP32, ESP32-S3, ESP32-C6 oder ein nackter ESP32-C3 ersetzt das Dock
-  (ohne IR, 433 MHz, LEDs und Ladekontakte). Geflasht wird aus dem Konfigurator per USB.
 
 **Sicherheitsnetz**
 - **Zurück zur vorherigen Firmware** mit einem Tipp – ohne Bauen, ohne Hochladen.
@@ -187,7 +185,7 @@ genau aus wie das Display.</td>
 | 🏠 **Home Assistant** | **OS oder Supervised**, 2026.9 oder neuer, mit dem Add-on **ESPHome Device Builder** (ESPHome **2026.11** oder neuer) und **[HACS](https://hacs.xyz)**. Container oder Core geht auch, dann baust und flashst du die Firmware aber selbst mit ESPHome – die Integration sagt es dir beim Hinzufügen. |
 | 🔌 **Fürs erste Aufspielen** | Ein **USB-C-Datenkabel** (kein reines Ladekabel) und ein PC mit **Chrome oder Edge**. |
 | 📶 **WLAN** | Ein **2,4-GHz**-Netz (5 GHz kann der ESP32 nicht). |
-| 🧲 **Dockingstation** | *Optional.* Original-Dock oder ein beliebiger ESP32 – siehe [Anleitung › Dockingstation](https://github.com/Aggro600/ESPHomeRemote/blob/master/docs/anleitung.md#dockingstation-optional). |
+| 🧲 **Dockingstation** | *Optional.* Siehe [Anleitung › Dockingstation](https://github.com/Aggro600/ESPHomeRemote/blob/master/docs/anleitung.md#dockingstation-optional). |
 
 ### Unterstützte Hardware
 

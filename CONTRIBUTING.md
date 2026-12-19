@@ -11,7 +11,7 @@ texts are German with English in `frontend/i18n/en.json` (see below).
 | Integration | `custom_components/esphomeremote/` | Home Assistant integration: configurator (sidebar panel), firmware builder, dock bridge, entities |
 | Configurator UI | `custom_components/esphomeremote/frontend/configurator.js` + `styles.js` | One web component, plain JavaScript, no build step; the CSS lives in `styles.js` |
 | Remote firmware | `esphomeremote-firmware.yaml` + `esphomeremote-*.h` | ESPHome configuration and C++ parts for the remote (ESP32-S3) |
-| Dock firmware | `esphomeremote-dock-*.yaml` | ESPHome configuration for the dock (ESP32-C3) and for any spare ESP32 |
+| Dock firmware | `esphomeremote-dock-*.yaml` | ESPHome configuration for the dock |
 | ESPHome components | `components/` | Custom ESPHome components (menu, key configuration, dock radio) |
 | Streamer app | `streamer-app/` | Android TV app (menu on the TV, cover art, keyboard popup) |
 | Tests | `tests/` | pytest for the integration, run on every push |
@@ -73,7 +73,7 @@ This is exactly what CI does. A change to the firmware must compile for both.
 - One topic per PR. Say what the user sees differently, not only what the code does.
 - Run `pytest tests/` – it takes a few seconds.
 - No personal data: no IP addresses, MAC addresses, Wi-Fi names, people's names in code, comments or screenshots.
-- Firmware changes: say which hardware you tested on (remote Rev6, dock Rev6, spare ESP32) – or that you could not.
+- Firmware changes: say which hardware you tested on (remote Rev6, dock Rev6) – or that you could not.
 
 ## Releases
 

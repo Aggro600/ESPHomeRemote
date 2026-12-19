@@ -167,8 +167,6 @@ exactly like the display.</td>
 - **Activity switches** – one switch per remote and activity in Home Assistant.
 - **Radio bridge to Home Assistant** – key commands, state (player, TV, timer) and cover art go encrypted via
   ESP-NOW through the dock: right after waking up, without the remote having to connect first.
-- **No dock? Use any ESP32** – an ESP32, ESP32-S3, ESP32-C6 or a bare ESP32-C3 can stand in for the dock
-  (without IR, 433 MHz, LEDs and charging contacts). Flash it from the configurator over USB.
 
 **Safety net**
 - **Back to the previous firmware** with one tap – no build, no upload.
@@ -191,7 +189,7 @@ the browser**. Settings sync both ways.
 | 🏠 **Home Assistant** | **OS or Supervised**, 2026.9 or newer, with the **ESPHome Device Builder** add-on (ESPHome **2026.11** or newer) and **[HACS](https://hacs.xyz)**. Container or Core works too, but then you build and flash the firmware yourself with ESPHome – the integration tells you so when you add it. |
 | 🔌 **For the first flash** | A **USB-C data cable** (not a charge-only cable) and a PC with **Chrome or Edge**. |
 | 📶 **Wi-Fi** | A **2.4 GHz** network (the ESP32 can't use 5 GHz). |
-| 🧲 **Docking station** | *Optional.* Original dock or any spare ESP32 – see [Guide › Docking station](https://github.com/Aggro600/ESPHomeRemote/blob/master/docs/guide.md#docking-station-optional). |
+| 🧲 **Docking station** | *Optional.* See [Guide › Docking station](https://github.com/Aggro600/ESPHomeRemote/blob/master/docs/guide.md#docking-station-optional). |
 
 ### Supported hardware
 

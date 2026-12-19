@@ -325,7 +325,7 @@ Questions, ideas and photos of your setup: [Discussions](https://github.com/Aggr
 **Developer version (1:1 as in use)** – in addition to the simple version above, this repository contains
 everything the remotes are actually built with:
 - `templates/remote.yaml` (firmware) and `templates/remote-halink.yaml` (Bluetooth layer "Bluetooth only",
-  HA via BLE/dock – this file is flashed), `templates/dock-base.yaml` (docking station = `dock-core.yaml` + `dock-board.yaml`; a dock stand-in on another ESP32 uses only the core),
+  HA via BLE/dock – this file is flashed), `templates/dock-base.yaml` (docking station = `dock-core.yaml` + `dock-board.yaml`),
   `remote-dev-tests.yaml` (test tools, can be turned off).
 - `tools/remotes.py` generates `remote-wz-<name>.yaml` and `remote-wz-<name>-halink.yaml` per remote
   (list in `tools/remotes.json`, IP secret `ip_remote_wz_<name>`). Build/flash: `tools/esphome_run.mjs`.
