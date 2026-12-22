@@ -1,5 +1,21 @@
 # What's new · Was ist neu
 
+## 2026.12.22.1 (2026-12-22)
+
+**Camera popup with gestures (streamer app 1.31).** The camera picture on the tablet/TV now works like picture-in-picture: drag with one finger (snaps to the corners), pinch to resize, double tap for almost full screen and back, swipe over the edge to close. New switch "Lage merken" (remember position, on by default): the next popup opens at the same place and size. Also a fix for notice banners (colour, duration, picture).
+**Wi-Fi no longer turns on when the remote wakes up.** Right after waking, the remote asked for the state of its buttons/widgets before the link to the dock was up – that turned Wi-Fi on for 60 s every time ("Konfiguration ohne Weg"), and connecting blocked the radio to the dock (keys arrived late). This request no longer turns Wi-Fi on; it is repeated a few seconds later through the dock.
+**Dock: scan off.** New scan mode "Aus – keine Suche" (off, dock › scan speed) for docks where no remote needs the Bluetooth link. Free slots advertise more calmly after 60 s. The dock pauses its Bluetooth scan for 5 s after every key press (fewer crashes under heavy radio traffic).
+**Battery sensors over both routes.** `sensor.esphomeremote_<remote>_akkustand`/`_akkuspannung` always show the latest reported value, whether it came through the dock or directly – one battery level per remote (attribute `quelle`).
+
+<details><summary>Deutsch</summary>
+
+**Kamera-Popup mit Gesten (Streamer-App 1.31).** Das Kamerabild auf dem Tablet/TV lässt sich wie ein Bild-im-Bild bedienen: mit einem Finger verschieben (rastet in den Ecken ein), mit zwei Fingern größer/kleiner, Doppeltipp = fast Vollbild und zurück, über den Rand wischen schließt. Neuer Schalter „Lage merken“ (Standard an): das nächste Popup kommt wieder an derselben Stelle und in derselben Größe. Dazu ein Fix für Hinweis-Banner (Farbe, Dauer, Bild).
+**WLAN springt beim Aufwachen nicht mehr an.** Direkt nach dem Aufwachen fragte die Remote den Stand ihrer Knöpfe/Widgets ab, bevor die Verbindung zum Dock stand – das schaltete jedes Mal für 60 s das WLAN ein („Konfiguration ohne Weg“), und das Verbinden blockierte dabei den Funk zum Dock (Tasten kamen verspätet). Diese Abfrage holt sich jetzt kein WLAN mehr, sie kommt Sekunden später über das Dock.
+**Dock: Suche aus.** Neuer Such-Modus „Aus – keine Suche“ (Dockingstation › Suchtempo) für Docks, an denen keine Remote den Bluetooth-Link braucht. Freie Plätze werben nach 60 s ruhiger. Nach jedem Tastendruck pausiert das Dock seine Bluetooth-Suche 5 s (weniger Abstürze bei viel Funkverkehr).
+**Akku-Sensoren über beide Wege.** `sensor.esphomeremote_<remote>_akkustand`/`_akkuspannung` zeigen immer den zuletzt gemeldeten Wert, egal ob über das Dock oder direkt – ein Akkustand je Remote (Attribut `quelle`).
+
+</details>
+
 ## 2026.12.18.1 (2026-12-18)
 
 **ESPHome 2026.12.** The remote and the dock now build with ESPHome 2026.12 (new ESP-IDF 6) – the build failed before. With older ESPHome versions the firmware stays unchanged.

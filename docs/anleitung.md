@@ -104,7 +104,8 @@ zeigt ihre Seiten:
 | **Einstellungen** | Alle Einstellungen der Remote, sofort wirksam; Übersicht „Welcher Funk wofür?“. |
 
 **Je Dock:** Übersicht · Bluetooth (Geräte am Dock) · Infrarot (IR-Geräte) · Firmware · Einstellungen (LED,
-Farben, Suchtempo).
+Farben, Suchtempo – auch „Aus – keine Suche“, wenn keine Remote den Bluetooth-Link zu Home Assistant
+braucht (Dock-Betrieb): weniger Funklast am Dock).
 
 **Für das ganze Zuhause:** **IR-Codes** (IR-Datenbanken und eigene Codes) · **Abgleich** (Remotes synchron
 halten, zwei Remotes vergleichen) · **Prüfen & Finden** (alles prüfen, finden wo eine Entität benutzt wird) ·
@@ -157,8 +158,9 @@ Mit Dock ist das WLAN der Remote meist aus, deshalb sind die ESPHome-Entitäten 
 …) nicht verfügbar – das ist so gewollt. Die Remote schickt ihre Werte stattdessen über das Dock, und die Integration
 legt dafür automatisch eigene Entitäten an (nichts einzurichten):
 `sensor.esphomeremote_<remote>_akkustand`, `…_akkuspannung`, `binary_sensor.esphomeremote_<remote>_ladekabel`
-(Name endet auf „(über Dock)“). Diese in Dashboards und Automationen verwenden; Akkustand und -spannung haben auch eine
-Langzeitstatistik. Sie werden bei jeder Änderung aktualisiert, sonst alle 10 Minuten, und behalten den letzten Wert,
+Diese in Dashboards und Automationen verwenden; Akkustand und -spannung haben auch eine
+Langzeitstatistik und zeigen immer den zuletzt gemeldeten Wert, egal ob er über das Dock oder direkt (WLAN/Bluetooth)
+kam – ein Akkustand je Remote für alles (Name ohne „(über Dock)“, Attribut `quelle`: `dock` oder `direkt`). Sie werden bei jeder Änderung aktualisiert, sonst alle 10 Minuten, und behalten den letzten Wert,
 während die Remote schläft. Zeichnet dein `recorder:` nur ausgewählte Entitäten auf (`include:`), ergänze:
 ```yaml
 recorder:

@@ -108,7 +108,8 @@ to see its pages:
 | **Einstellungen** (settings) | All remote settings, applied immediately; radio overview "Welcher Funk wofür?" (which radio for what). |
 
 **Per dock:** Übersicht · Bluetooth (devices at the dock) · Infrarot (IR devices) · Firmware · Einstellungen (LED,
-colours, scan speed).
+colours, scan speed – including "Aus – keine Suche" (off – no scan) when no remote needs the Bluetooth link to
+Home Assistant (dock mode): less radio load on the dock).
 
 **For the whole home:** **IR-Codes** (IR databases and your own codes) · **Abgleich** (keep remotes in sync,
 compare two remotes) · **Prüfen & Finden** (check everything, find where an entity is used) · **Werkstatt**
@@ -162,8 +163,9 @@ With the dock, the remote's Wi-Fi is usually off, so the ESPHome entities of the
 on older or German installations `sensor.<remote>_akkustand` …) are unavailable – that is expected. The remote sends its values through the dock instead, and the integration
 creates its own entities for them automatically (nothing to set up):
 `sensor.esphomeremote_<remote>_akkustand`, `…_akkuspannung`, `binary_sensor.esphomeremote_<remote>_ladekabel`
-(name ending "(über Dock)"). Use these in dashboards and automations; battery level and voltage also have long-term
-statistics. They update when a value changes, otherwise every 10 minutes, and keep the last value while the remote
+Use these in dashboards and automations; battery level and voltage also have long-term
+statistics and always show the latest reported value, whether it came through the dock or directly (Wi-Fi/Bluetooth)
+– one battery level per remote for everything (name without "(über Dock)", attribute `quelle`: `dock` or `direkt`). They update when a value changes, otherwise every 10 minutes, and keep the last value while the remote
 sleeps. If your `recorder:` only records listed entities (`include:`), add them:
 ```yaml
 recorder:

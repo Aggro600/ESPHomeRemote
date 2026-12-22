@@ -231,8 +231,12 @@ class Streamer:
         # X am Kamera-Overlay angetippt (App 1.20, Tablets mit Touchscreen): {"kamera": {"aktion": "zu"}} -> Kamera-Sensor aus
         kam = daten.get("kamera") if isinstance(daten, dict) else None
         if isinstance(kam, dict):
-            if kam.get("aktion") == "zu" and (f := hass.data.get(DOMAIN + "_funktionen")) is not None:
+            f = hass.data.get(DOMAIN + "_funktionen")
+            if kam.get("aktion") == "zu" and f is not None:
                 f.kamera_vom_streamer_zu(self.cfg.get("id"))
+            # Fenster verschoben/skaliert/doppelt getippt (App 1.31): {"kamera": {"aktion": "lage", position, groesse, breite}}
+            elif kam.get("aktion") == "lage" and f is not None:
+                hass.async_create_task(f.kamera_lage_vom_streamer(self.cfg.get("id"), kam))
             return None
         text = str(daten.get("text") or "") if isinstance(daten, dict) else ""
         try:

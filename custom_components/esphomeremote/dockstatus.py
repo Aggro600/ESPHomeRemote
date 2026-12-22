@@ -24,6 +24,7 @@ from collections import deque
 
 import voluptuous as vol
 
+from homeassistant.const import EVENT_STATE_CHANGED
 from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.components import websocket_api
 
@@ -82,6 +83,11 @@ ART = {
     "bz": ("Boot-Zeitplan", "mdi:timer-cog-outline", None, None),
 }
 FREI = ("unavailable", "unknown")
+# Akkustand/-spannung (2026-12-19, Nutzer: "nur einen einzigen Akkustand, egal wo der herkommt"): die eigenen
+# Entitaeten sensor.esphomeremote_<remote>_akkustand/_akkuspannung folgen auch der ESPHome-Entitaet der Remote,
+# solange diese direkt (WLAN/Bluetooth) verbunden ist - so zeigen sie immer den zuletzt gemeldeten Wert, egal ueber
+# welchen Weg. Vorher blieben sie bei direkter Verbindung auf dem letzten Dock-Wert stehen (z. B. 18 % statt 77 %).
+BEIDE_WEGE = ("a", "v")
 
 
 def _remote_name(geraet: str) -> bool:
@@ -139,15 +145,47 @@ class DockStatus:
                 wert = umw(roh)
             except (TypeError, ValueError):
                 continue
-            name, icon, einheit, klasse = ART[k]
-            attr = {"friendly_name": f"{geraet} {_t(self.hass, name)} ({_t(self.hass, 'über Dock')})", "icon": icon,
-                    "quelle": "dock", "_einheit": einheit, "_klasse": klasse}
+            attr = self._attr(geraet, k, "dock")
             if daten.get("d"):
                 attr["dock"] = str(daten["d"])
             z.setzen(f"{dom}.esphomeremote_{slug}_{endung}", wert, attr)   # eigene Entitaet, nie die von ESPHome
             n += 1
         _LOGGER.debug("Status %s ueber Dock %s: %d Werte gesetzt", geraet, daten.get("d"), n)
         return n
+
+    def _attr(self, geraet: str, k: str, quelle: str) -> dict:
+        name, icon, einheit, klasse = ART[k]
+        titel = f"{geraet} {_t(self.hass, name)}"
+        if k not in BEIDE_WEGE:   # Akku: ein Wert fuer beide Wege, also ohne "(ueber Dock)"
+            titel += f" ({_t(self.hass, 'über Dock')})"
+        return {"friendly_name": titel, "icon": icon, "quelle": quelle, "_einheit": einheit, "_klasse": klasse}
+
+    @callback
+    def direkt(self, event) -> None:
+        """ESPHome-Entitaet Akkustand/-spannung einer Remote hat einen neuen Wert (direkte Verbindung): in die eigene
+        Entitaet uebernehmen (BEIDE_WEGE)."""
+        neu = event.data.get("new_state")
+        if neu is None or neu.state in FREI:
+            return
+        from .dock_entitaeten import ueblich   # noqa: PLC0415
+        dom, obj = ueblich(self.hass, neu.entity_id).split(".", 1)
+        for k in BEIDE_WEGE:
+            _, endung, umw = WERTE[k]
+            if not obj.endswith("_" + endung):
+                continue
+            slug = obj[: -len(endung) - 1]
+            geraet = slug.replace("_", "-")
+            kd = self.hass.data.get(DOMAIN)
+            if slug.startswith("esphomeremote_") or not _remote_name(geraet) or (
+                    kd is not None and geraet not in kd.devices):
+                return
+            try:
+                wert = umw(neu.state)
+            except (TypeError, ValueError):
+                return
+            from .zustaende import holen as zustaende   # noqa: PLC0415
+            zustaende(self.hass).setzen(f"{dom}.esphomeremote_{slug}_{endung}", wert, self._attr(geraet, k, "direkt"))
+            return
 
 
 @websocket_api.websocket_command({vol.Required("type"): "esphomeremote/remote_log_get",
@@ -239,4 +277,17 @@ def einrichten(hass: HomeAssistant) -> DockStatus:
                                  schema=vol.Schema({vol.Required("geraet"): str}, extra=vol.ALLOW_EXTRA))
     websocket_api.async_register_command(hass, ws_dockstatus_get)
     websocket_api.async_register_command(hass, ws_remote_log_get)
+    @callback
+    def _nur_akku(daten) -> bool:
+        """Nur die ESPHome-Entitaeten Akkustand/-spannung der Remotes - ueber ihre echte entity_id, die einen Bereich
+        davor oder (englisches HA) battery_level statt akkustand haben kann (dock_entitaeten.aufloesen)."""
+        eid = str(daten.get("entity_id") or "")
+        kd = hass.data.get(DOMAIN)
+        if not eid.startswith("sensor.") or eid.startswith("sensor.esphomeremote_") or kd is None:
+            return False
+        from .dock_entitaeten import aufloesen   # noqa: PLC0415
+        return any(eid == aufloesen(hass, f"sensor.{d.replace('-', '_')}_{WERTE[k][1]}")
+                   for d in kd.devices for k in BEIDE_WEGE)
+
+    hass.bus.async_listen(EVENT_STATE_CHANGED, ds.direkt, event_filter=_nur_akku)
     return ds

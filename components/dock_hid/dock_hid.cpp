@@ -271,7 +271,7 @@ void DockHid::scan_(bool an) {
   if (t == nullptr || an == !scan_pause_) return;
   scan_pause_ = !an;
   if (an) { t->set_scan_continuous(true); t->start_scan(); ESP_LOGI(TAG, "Proxy-Scan wieder an"); }
-  else { t->stop_scan(); ESP_LOGI(TAG, "Proxy-Scan pausiert (Kopplung/Sprache/Wiederverbinden)"); }
+  else { t->stop_scan(); ESP_LOGI(TAG, "Proxy-Scan pausiert (Kopplung/Sprache/Wiederverbinden/Eingabe/aus)"); }
 #endif
 }
 
@@ -324,6 +324,10 @@ void DockHid::scan_stufe_pruefen_(uint32_t jetzt) {
   } else {
     ha_bis_ = 0;
   }
+  // Fenster 0 = Suche aus (Konfigurator "Aus"; aeltere Docks machen daraus 3 ms alle 10 s)
+  const bool aus = fe == 0;
+  if (aus != scan_aus_) ESP_LOGI(TAG, "Suche %s (%s)", aus ? "aus" : "wieder an", grund.c_str());
+  scan_aus_ = aus;
   // Grenzen von Bluetooth: 2,5 ms .. 10,24 s, Fenster <= Intervall
   iv = grenzen_(iv, 3, 10240);
   fe = grenzen_(fe, 3, iv);
@@ -339,7 +343,7 @@ void DockHid::scan_stufe_pruefen_(uint32_t jetzt) {
     fe = fe_verbunden_;
     grund += " (Geraet verbunden)";
   }
-  if (iv != ist_iv_ || fe != ist_fe_) {
+  if (!aus && (iv != ist_iv_ || fe != ist_fe_)) {
 #ifdef USE_ESP32_BLE_TRACKER
     auto *t = esp32_ble_tracker::global_esp32_ble_tracker;
     if (t != nullptr) {
@@ -358,8 +362,8 @@ void DockHid::scan_stufe_pruefen_(uint32_t jetzt) {
   if (scan_status_ != nullptr) {
     // Restzeit nur beim Wechsel melden (der Konfigurator zaehlt selbst runter) - sonst jede Sekunde ein Wert an HA
     char b[160];
-    snprintf(b, sizeof(b), "{\"i\":%u,\"f\":%u,\"g\":\"%s\",\"r\":%d,\"p\":%d}", (unsigned) iv, (unsigned) fe,
-             grund.c_str(), weck_bis_ ? (int) ((rest + 999) / 1000) : 0, scan_pause_ ? 1 : 0);
+    snprintf(b, sizeof(b), "{\"i\":%u,\"f\":%u,\"g\":\"%s\",\"r\":%d,\"p\":%d}", (unsigned) iv, aus ? 0u : (unsigned) fe,
+             grund.c_str(), weck_bis_ ? (int) ((rest + 999) / 1000) : 0, scan_pause_ && !aus ? 1 : 0);
     std::string s(b);
     std::string schluessel = s.substr(0, s.find("\"r\"")) + (scan_pause_ ? "p" : "") + std::to_string(weck_bis_);
     if (ist_text_ != schluessel) {
@@ -483,8 +487,14 @@ void DockHid::loop() {
     if (jetzt - rtc_ms_ > 1000) { rtc_ms_ = jetzt; s_koppel_rtc.rest_ms = koppel_bis_ - jetzt; }
   } else if (wieder_bis_ != 0 && (int32_t) (jetzt - wieder_bis_) < 0) {
     scan_(false);
+  } else if (scan_aus_) {
+    scan_(false);
+  } else if (eingabe_bis_ != 0 && (int32_t) (jetzt - eingabe_bis_) < 0) {
+    if ((int32_t) (eingabe_bis_ - scan_wieder_ms_) > 0) scan_wieder_ms_ = eingabe_bis_;
+    scan_(false);
   } else if (scan_pause_ && (int32_t) (jetzt - scan_wieder_ms_) >= 0) {
     wieder_bis_ = 0;
+    eingabe_bis_ = 0;
     scan_(true);
   }
   if (sprachdienst_) sprache_loop_(jetzt);
@@ -676,7 +686,8 @@ void DockHid::werbung_() {
   } else {
     uint8_t frei = 0;
     for (int i = 0; i < anzahl_; i++) if (plaetze_[i].belegt && !verbunden(i)) frei++;
-    if (frei) soll = 1;
+    if (frei != frei_n_) { frei_n_ = frei; frei_seit_ = millis(); }   // ein Geraet ist gerade weg (oder wieder da)
+    if (frei) soll = millis() - frei_seit_ > 60000 ? 3 : 1;
     if (pause_bis_ != 0 && (int32_t) (millis() - pause_bis_) < 0) soll = 0;
   }
   werbung_soll_ = soll;
@@ -717,8 +728,9 @@ void DockHid::gap_event_handler(esp_gap_ble_cb_event_t event, esp_ble_gap_cb_par
     case ESP_GAP_BLE_ADV_DATA_RAW_SET_COMPLETE_EVT: {
       if (!werbung_busy_ || werbung_soll_ == 0) { werbung_busy_ = false; break; }
       esp_ble_adv_params_t a = {};
-      a.adv_int_min = werbung_soll_ == 2 ? 0x30 : 0xA0;   // 30 ms beim Koppeln, sonst 100 ms
-      a.adv_int_max = werbung_soll_ == 2 ? 0x50 : 0xF0;
+      // 30-50 ms beim Koppeln, 100-150 ms in der ersten Minute nach dem Wegfallen eines Geraets, danach 300-400 ms
+      a.adv_int_min = werbung_soll_ == 2 ? 0x30 : werbung_soll_ == 3 ? 0x1E0 : 0xA0;
+      a.adv_int_max = werbung_soll_ == 2 ? 0x50 : werbung_soll_ == 3 ? 0x280 : 0xF0;
       a.adv_type = ADV_TYPE_IND;
       a.own_addr_type = BLE_ADDR_TYPE_PUBLIC;
       a.channel_map = ADV_CHNL_ALL;
@@ -1212,6 +1224,7 @@ bool DockHid::senden(uint8_t p, const Ereignis &e) {
   if (p >= anzahl_ || !verbunden(p)) return false;
   n_ereignisse_++;
   const uint32_t jetzt = millis();
+  eingabe_bis_ = (jetzt + 5000) | 1;   // 5 s nach der letzten Eingabe kein Proxy-Scan (s. loop)
   if (e.art == MAUS) return wirkt_(p, e, true);
   // Reihenfolge je Platz einhalten: liegt noch etwas an, hinten anstellen
   uint32_t ab = jetzt;

@@ -190,6 +190,10 @@ class DockHid : public Component {
 
   // Werbung: 0 aus, 1 fuer bekannte (nicht auffindbar), 2 Kopplung (auffindbar)
   uint8_t werbung_soll_{0}, werbung_ist_{0};
+  // Werbung fuer fehlende Geraete (2026-12-19): eine Minute lang alle 100-150 ms (Geraet kommt gleich wieder), danach
+  // alle 300-400 ms - ein nie verbundener Platz (Laptop aus) liess das Dock sonst dauernd im schnellen Takt senden
+  uint8_t frei_n_{0};
+  uint32_t frei_seit_{0};
   uint32_t pause_bis_{0};   // trennen(): bis dahin keine Werbung
   bool werbung_busy_{false};
   uint32_t werbung_ms_{0};
@@ -205,6 +209,13 @@ class DockHid : public Component {
   uint32_t scan_wieder_ms_{0};
   // Geraet (TV/Streamer) verbindet sich wieder: Proxy-Suche bis dahin aus (2026-10-27, s. scan_ in loop)
   uint32_t wieder_bis_{0};
+  // Eingabe einer Remote (2026-12-19): Proxy-Scan bis hierher aus. Das Dock stuerzte mehrmals am Tag im Interrupt-
+  // Watchdog ab (ROM r_lld_scan_try_sched), meist waehrend mit der Remote bedient wurde (ESP-NOW + Bluetooth-Tastatur
+  // + Scan + WLAN auf dem einen Funk des C3). Die Remote spricht dann ohnehin per Funk mit dem Dock.
+  uint32_t eingabe_bis_{0};
+  // Suche aus (2026-12-19, Konfigurator Suchtempo "Aus" -> HA schickt fenster 0): Proxy-Scan bleibt aus. Die Remotes
+  // brauchen ihn seit 2026-10-25 nicht mehr, und der Controller-Watchdog schlug in der Scan-Planung zu.
+  bool scan_aus_{false};
   void scan_(bool an);
   void koppeln_ende_(uint32_t scan_nach_ms);
   uint32_t rtc_ms_{0};

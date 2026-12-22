@@ -18,8 +18,10 @@ import android.os.Looper;
 import android.provider.Settings;
 import android.util.DisplayMetrics;
 import android.util.Log;
+import android.view.GestureDetector;
 import android.view.Gravity;
 import android.view.MotionEvent;
+import android.view.ScaleGestureDetector;
 import android.view.VelocityTracker;
 import android.view.View;
 import android.view.ViewConfiguration;
@@ -67,6 +69,16 @@ import java.nio.charset.StandardCharsets;
 //   - Groesse/Ecke aendern: das Fenster gleitet/waechst dorthin (gleiten(); Lage daher absolut, oben links gezaehlt)
 //   - Klingel (--ez klingel true): Rahmen pulsiert blau wie die Akzentfarbe der Remote, Glocke im Titel
 //   - Touch: nach rechts wischen schliesst (wie das X)
+//
+// Gesten wie Bild-im-Bild (2026-12-21, 1.31, Nutzer: "wie das kleine YouTube-Fenster, nur auf unsere Groesse" -
+// "die eierlegende Wollmilchsau"): auf Touch-Geraeten
+//   - mit einem Finger verschieben, beim Loslassen rastet es in der naechsten Ecke ein
+//   - mit zwei Fingern groesser/kleiner ziehen (16:9, frei zwischen ~18 % Breite und fast Vollbild)
+//   - doppelt tippen: fast Vollbild und zurueck
+//   - ueber den Rand hinaus schieben oder schnell zur Seite wischen schliesst (wie das X)
+// Die neue Lage meldet die App an HA ({"kamera": {"aktion": "lage", position, groesse, breite}}); mit "Lage merken"
+// (Konfigurator, Standard an) erscheint das naechste Popup dort. --ef breite (Anteil der Bildschirmbreite) setzt
+// eine frei gezogene Groesse; ein Kamerawechsel im offenen Fenster behaelt die Lage, die man selbst gewaehlt hat.
 final class Camera {
     private static final int BLAU = 0xFF3B82F6;   // Akzent der Remote (esphomeremote-accent.h)
     private static WindowManager.LayoutParams lp;
@@ -78,7 +90,10 @@ final class Camera {
     private static WebView web;
     private static String kamera = "", basis = "";
     private static boolean mitX;
+    private static String haLage = "";                 // groesse|position|breite der letzten Anweisung von HA
+    private static WindowManager.LayoutParams vorVoll;  // Lage vor dem Doppeltippen (zurueck aus fast Vollbild)
     private static final Runnable schliessen = Camera::aus;
+    private static final int X_ID = 0x7E5C0001;
 
     static void befehl(AccessibilityService s, Intent i) {
         final String a = i.getStringExtra("aktion");
@@ -91,7 +106,7 @@ final class Camera {
         if (!k.startsWith("camera.") || !b.startsWith("http")) return;
         try {
             zeigen(s, k, nz(i.getStringExtra("name")), b, nz(i.getStringExtra("groesse")), nz(i.getStringExtra("position")),
-                    i.getBooleanExtra("schliessen", true) && touch(s), i.getBooleanExtra("klingel", false),
+                    i.getFloatExtra("breite", 0f), i.getBooleanExtra("schliessen", true) && touch(s), i.getBooleanExtra("klingel", false),
                     titelLage(nz(i.getStringExtra("titel_lage"))));
         } catch (Exception ex) {
             Log.w(State.TAG, "Kamera: " + ex);
@@ -133,22 +148,32 @@ final class Camera {
             @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
         });
         x.setContentDescription("Schließen");
+        x.setId(X_ID);
         final int gr = Math.round(40 * dp);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(gr, gr, Gravity.TOP | Gravity.END);
         lp.topMargin = lp.rightMargin = Math.round(6 * dp);
         x.setOnClickListener((View v) -> {
             aus();
-            new Thread(() -> zuMelden(s), "kamera-zu").start();
+            zuMelden(s);
         });
         ziel.addView(x, lp);
     }
 
     private static void zuMelden(Context c) {
+        try { melden(c, new JSONObject().put("aktion", "zu")); } catch (Exception ignored) { }
+    }
+
+    // Meldung an den Webhook der Integration ({"kamera": {...}}), im Hintergrund
+    private static void melden(Context c, JSONObject kam) {
         final String url = Settings.Global.getString(c.getContentResolver(), "esphomeremote_webhook");
         if (url == null || url.isEmpty()) return;
+        new Thread(() -> senden(url, kam), "kamera-meldung").start();
+    }
+
+    private static void senden(String url, JSONObject kam) {
         HttpURLConnection k = null;
         try {
-            byte[] d = new JSONObject().put("kamera", new JSONObject().put("aktion", "zu")).toString().getBytes(StandardCharsets.UTF_8);
+            byte[] d = new JSONObject().put("kamera", kam).toString().getBytes(StandardCharsets.UTF_8);
             k = (HttpURLConnection) new URL(url).openConnection();
             k.setConnectTimeout(3000);
             k.setReadTimeout(3000);
@@ -159,13 +184,13 @@ final class Camera {
             try (OutputStream o = k.getOutputStream()) { o.write(d); }
             k.getResponseCode();
         } catch (Exception ex) {
-            Log.w(State.TAG, "Kamera zu nicht gemeldet: " + ex);
+            Log.w(State.TAG, "Kamera-Meldung nicht gesendet: " + ex);
         } finally {
             if (k != null) k.disconnect();
         }
     }
 
-    private static WindowManager.LayoutParams lage(Context c, String groesse, String position, boolean x) {
+    private static WindowManager.LayoutParams lage(Context c, String groesse, String position, float breite, boolean x) {
         DisplayMetrics m = c.getResources().getDisplayMetrics();
         final int W = m.widthPixels, H = m.heightPixels, rand = Math.round(W * 0.025f);
         int w, hh;
@@ -173,15 +198,17 @@ final class Camera {
             w = W - 2 * rand;
             hh = H - 2 * rand;
         } else {
-            final float f = groesse.equals("Klein") ? 0.24f : groesse.startsWith("Gro") ? 0.5f : 0.34f;
-            w = Math.round(W * f);
-            hh = Math.round(w * 9f / 16f);
+            final float f = breite >= 0.1f && breite <= 1f ? breite   // frei gezogene Groesse (1.31)
+                    : groesse.equals("Klein") ? 0.24f : groesse.startsWith("Gro") ? 0.5f : 0.34f;
+            w = Math.min(W - 2 * rand, Math.round(W * f));
+            hh = Math.min(H - 2 * rand, Math.round(w * 9f / 16f));
         }
         WindowManager.LayoutParams p = new WindowManager.LayoutParams(w, hh,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | (x ? WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL : WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
-                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
+                        | (x ? WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS : 0),   // zum Wegwischen ueber den Rand
                 PixelFormat.TRANSLUCENT);
         // Lage absolut von oben links (2026-12-06): so kann gleiten() zwischen allen Ecken/Groessen ueberblenden
         int px, py;
@@ -211,10 +238,13 @@ final class Camera {
         }
     }
 
-    private static void zeigen(AccessibilityService s, String k, String name, String b, String groesse, String position, boolean x,
-                               boolean klingel, String tlage) throws Exception {
+    private static void zeigen(AccessibilityService s, String k, String name, String b, String groesse, String position, float breite,
+                               boolean x, boolean klingel, String tlage) throws Exception {
         WindowManager wm = (WindowManager) s.getSystemService(Context.WINDOW_SERVICE);
-        WindowManager.LayoutParams p = lage(s, groesse, position, x);
+        WindowManager.LayoutParams p = lage(s, groesse, position, breite, x);
+        final String neuHa = groesse + "|" + position + "|" + breite;
+        final boolean gleicheLage = neuHa.equals(haLage);
+        haLage = neuHa;
         if (rahmen != null && b.equals(basis) && x == mitX) {
             // Fenster offen: andere Kamera blendet auf der Seite ueber die alte, Groesse/Ecke gleiten dorthin
             if (k.equals(kamera)) web.evaluateJavascript("titel(" + JSONObject.quote(name) + ")", null);
@@ -223,13 +253,15 @@ final class Camera {
             web.evaluateJavascript("klingel(" + klingel + ")", null);
             web.evaluateJavascript("lage(" + JSONObject.quote(tlage) + ")", null);
             klingelRahmen(klingel);
-            gleiten(wm, p);
+            // Lage nur aendern, wenn HA eine andere vorgibt - sonst bleibt das Fenster, wo man es hingeschoben hat
+            if (!gleicheLage) gleiten(wm, p, 700);
             return;
         }
         aus();
         kamera = k;
         basis = b;
-        rahmen = x ? new Wisch(s) : new FrameLayout(s);
+        vorVoll = null;
+        rahmen = x ? new Griff(s) : new FrameLayout(s);
         // Runde Karte wie im HA-Theme (Nutzer 2026-11-01: "Ecken schoen rund, moderner, der duenne weisse Rahmen
         // gefaellt mir"). Das Bild liegt mit Abstand innerhalb, nur leicht gerundet - so schneidet die grosse Rundung
         // nichts vom Kamerabild ab (vorher fehlte unten rechts ein Teil des Kamera-Namens).
@@ -275,7 +307,7 @@ final class Camera {
     }
 
     // Fenster gleitet/waechst zur neuen Lage (Groesse oder Ecke geaendert) statt zu springen
-    private static void gleiten(WindowManager wm, WindowManager.LayoutParams ziel) {
+    private static void gleiten(WindowManager wm, WindowManager.LayoutParams ziel, long ms) {
         if (lageAnim != null) lageAnim.cancel();
         final WindowManager.LayoutParams a = lp;
         if (a == null || rahmen == null) return;
@@ -283,7 +315,7 @@ final class Camera {
         if (x0 == ziel.x && y0 == ziel.y && w0 == ziel.width && h0 == ziel.height) return;
         final View r = rahmen;
         final ValueAnimator va = ValueAnimator.ofFloat(0f, 1f);
-        va.setDuration(700);
+        va.setDuration(ms);
         va.setInterpolator(new DecelerateInterpolator(2f));
         va.addUpdateListener(v -> {
             if (rahmen != r) { v.cancel(); return; }
@@ -325,83 +357,190 @@ final class Camera {
         va.start();
     }
 
-    // Touch-Geraete: Fenster mit dem Finger nach rechts wegwischen (wie das X), sonst zurueckgleiten
-    private static final class Wisch extends FrameLayout {
+    // Touch-Geraete (1.31): verschieben, mit zwei Fingern skalieren, doppelt tippen = fast Vollbild, ueber den Rand
+    // schieben/wischen = schliessen. Beim Loslassen rastet das Fenster in der naechsten Ecke ein; die Lage geht an HA.
+    private static final class Griff extends FrameLayout {
         private final int slop;
-        private float x0, y0;
-        private int lx0;
-        private boolean zieht;
+        private final ScaleGestureDetector sg;
+        private final GestureDetector gd;
+        private float x0, y0, skala;
+        private int lx0, ly0, w0;
+        private boolean zieht, skaliert, aufX;
         private VelocityTracker vt;
 
-        Wisch(Context c) {
+        Griff(Context c) {
             super(c);
             slop = ViewConfiguration.get(c).getScaledTouchSlop();
+            sg = new ScaleGestureDetector(c, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                @Override public boolean onScaleBegin(ScaleGestureDetector d) {
+                    if (lp == null || rahmen != Griff.this) return false;
+                    if (lageAnim != null) lageAnim.cancel();
+                    skaliert = true;
+                    zieht = false;
+                    skala = 1f;
+                    w0 = lp.width;
+                    return true;
+                }
+                @Override public boolean onScale(ScaleGestureDetector d) {
+                    if (lp == null || rahmen != Griff.this) return false;
+                    skala *= d.getScaleFactor();
+                    final DisplayMetrics m = getResources().getDisplayMetrics();
+                    final int W = m.widthPixels, H = m.heightPixels, rand = Math.round(W * 0.025f);
+                    final int w = Math.max(Math.round(W * 0.18f), Math.min(W - 2 * rand, Math.round(w0 * skala)));
+                    final int hh = Math.min(H - 2 * rand, Math.round(w * 9f / 16f));
+                    // um die Mitte zwischen den Fingern wachsen
+                    final float fx = d.getFocusX() / Math.max(1, lp.width), fy = d.getFocusY() / Math.max(1, lp.height);
+                    final int ax = lp.x + Math.round(lp.width * fx), ay = lp.y + Math.round(lp.height * fy);
+                    lp.width = w;
+                    lp.height = hh;
+                    lp.x = Math.max(rand - w / 2, Math.min(W - rand - w / 2, ax - Math.round(w * fx)));
+                    lp.y = Math.max(0, Math.min(H - hh, ay - Math.round(hh * fy)));
+                    setzen();
+                    return true;
+                }
+            });
+            sg.setQuickScaleEnabled(false);
+            gd = new GestureDetector(c, new GestureDetector.SimpleOnGestureListener() {
+                @Override public boolean onDown(MotionEvent e) { return true; }
+                @Override public boolean onDoubleTap(MotionEvent e) {
+                    vollUmschalten();
+                    return true;
+                }
+            });
+        }
+
+        private void setzen() {
+            try { ((WindowManager) getContext().getSystemService(Context.WINDOW_SERVICE)).updateViewLayout(this, lp); }
+            catch (Exception ignored) { }
+        }
+
+        // Beruehrung auf dem X bleibt beim X, alles andere sind Gesten am Fenster (die Seite darin braucht keine)
+        private boolean aufDemX(MotionEvent e) {
+            final View x = findViewById(X_ID);
+            if (x == null) return false;
+            final Rect r = new Rect();
+            x.getHitRect(r);
+            r.inset(-Math.round(6 * getResources().getDisplayMetrics().density), -Math.round(6 * getResources().getDisplayMetrics().density));
+            return r.contains(Math.round(e.getX()), Math.round(e.getY()));
+        }
+
+        @Override public boolean onInterceptTouchEvent(MotionEvent e) {
+            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                aufX = aufDemX(e);
+                if (aufX) return false;
+                anfang(e);
+                return true;
+            }
+            return !aufX;
         }
 
         private void anfang(MotionEvent e) {
             x0 = e.getRawX();
             y0 = e.getRawY();
             lx0 = lp != null ? lp.x : 0;
+            ly0 = lp != null ? lp.y : 0;
             zieht = false;
+            skaliert = false;
             if (vt != null) vt.recycle();
             vt = VelocityTracker.obtain();
             vt.addMovement(e);
         }
 
-        private boolean beginnt(MotionEvent e) {
-            final float dx = e.getRawX() - x0, dy = e.getRawY() - y0;
-            if (!zieht && dx > slop && dx > Math.abs(dy) * 1.5f) {
-                zieht = true;
-                if (lageAnim != null) lageAnim.cancel();
-            }
-            return zieht;
-        }
-
-        @Override public boolean onInterceptTouchEvent(MotionEvent e) {
-            switch (e.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN: anfang(e); return false;
-                case MotionEvent.ACTION_MOVE: if (vt != null) vt.addMovement(e); return beginnt(e);
-                default: return false;
-            }
-        }
-
         @Override public boolean onTouchEvent(MotionEvent e) {
+            if (aufX) return false;
+            sg.onTouchEvent(e);
+            gd.onTouchEvent(e);
             switch (e.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
                     anfang(e);
                     return true;
                 case MotionEvent.ACTION_MOVE:
                     if (vt != null) vt.addMovement(e);
-                    if (beginnt(e) && lp != null && rahmen == this) {
-                        lp.x = lx0 + Math.round(Math.max(0, e.getRawX() - x0));
-                        try { ((WindowManager) getContext().getSystemService(Context.WINDOW_SERVICE)).updateViewLayout(this, lp); }
-                        catch (Exception ignored) { }
+                    if (skaliert || e.getPointerCount() > 1 || lp == null || rahmen != this) return true;
+                    final float dx = e.getRawX() - x0, dy = e.getRawY() - y0;
+                    if (!zieht && Math.hypot(dx, dy) > slop) {
+                        zieht = true;
+                        if (lageAnim != null) lageAnim.cancel();
+                    }
+                    if (zieht) {
+                        final int H = getResources().getDisplayMetrics().heightPixels;
+                        lp.x = lx0 + Math.round(dx);
+                        lp.y = Math.max(0, Math.min(H - lp.height, ly0 + Math.round(dy)));
+                        setzen();
                     }
                     return true;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
-                    if (zieht && rahmen == this && lp != null) {
+                    if (rahmen == this && lp != null && (zieht || skaliert)) {
                         float v = 0;
                         if (vt != null) { vt.addMovement(e); vt.computeCurrentVelocity(1000); v = vt.getXVelocity(); }
-                        final float dx = e.getRawX() - x0;
-                        if (e.getActionMasked() == MotionEvent.ACTION_UP && (dx > getWidth() * 0.25f || v > 1200)) {
+                        final int W = getResources().getDisplayMetrics().widthPixels;
+                        final boolean rechtsRaus = lp.x + lp.width * 0.6f > W || (v > 1800 && lp.x + lp.width > W * 0.92f);
+                        final boolean linksRaus = lp.x < -lp.width * 0.4f || (v < -1800 && lp.x < W * 0.08f);
+                        if (zieht && e.getActionMasked() == MotionEvent.ACTION_UP && (rechtsRaus || linksRaus)) {
                             final Context c = getContext();
                             aus();
-                            new Thread(() -> zuMelden(c), "kamera-zu").start();
+                            zuMelden(c);
                         } else {
-                            WindowManager.LayoutParams z = new WindowManager.LayoutParams();
-                            z.copyFrom(lp);
-                            z.x = lx0;
-                            gleiten((WindowManager) getContext().getSystemService(Context.WINDOW_SERVICE), z);
+                            einrasten();
                         }
                     }
                     zieht = false;
+                    skaliert = false;
                     if (vt != null) { vt.recycle(); vt = null; }
                     return true;
                 default:
                     return true;
             }
         }
+
+        // in die naechste Ecke gleiten; fast so breit wie der Bildschirm = fast Vollbild
+        private void einrasten() {
+            if (lp == null) return;
+            final DisplayMetrics m = getResources().getDisplayMetrics();
+            final int W = m.widthPixels;
+            final boolean voll = lp.width >= W * 0.85f;
+            final float breite = lp.width / (float) W;
+            final String pos = (lp.y + lp.height / 2 < m.heightPixels / 2 ? "top-" : "bottom-")
+                    + (lp.x + lp.width / 2 < W / 2 ? "left" : "right");
+            final String gr = voll ? "Fast Vollbild" : breite < 0.29f ? "Klein" : breite < 0.42f ? "Mittel" : "Groß";
+            nachLage(getContext(), gr, pos, voll ? 0f : breite);
+        }
+
+        private void vollUmschalten() {
+            if (lp == null || rahmen != this) return;
+            final int W = getResources().getDisplayMetrics().widthPixels;
+            if (lp.width >= W * 0.85f) {   // zurueck in die Lage davor
+                final WindowManager.LayoutParams v = vorVoll;
+                vorVoll = null;
+                if (v != null) {
+                    final float breite = v.width / (float) W;
+                    final String pos = (v.y + v.height / 2 < getResources().getDisplayMetrics().heightPixels / 2 ? "top-" : "bottom-")
+                            + (v.x + v.width / 2 < W / 2 ? "left" : "right");
+                    nachLage(getContext(), breite < 0.29f ? "Klein" : breite < 0.42f ? "Mittel" : "Groß", pos, breite);
+                } else {
+                    nachLage(getContext(), "Mittel", "top-right", 0f);
+                }
+            } else {
+                vorVoll = new WindowManager.LayoutParams();
+                vorVoll.copyFrom(lp);
+                nachLage(getContext(), "Fast Vollbild", "center", 0f);
+            }
+        }
+    }
+
+    // Fenster in die Lage gleiten lassen und sie an HA melden (gemerkt, wenn "Lage merken" an ist)
+    private static void nachLage(Context c, String groesse, String position, float breite) {
+        if (lp == null || rahmen == null) return;
+        breite = Math.round(breite * 1000) / 1000f;   // so, wie HA sie zurueckschickt
+        final WindowManager.LayoutParams z = lage(c, groesse, position, breite, mitX);
+        gleiten((WindowManager) c.getSystemService(Context.WINDOW_SERVICE), z, 280);
+        // haLage bleibt die letzte Anweisung von HA: erst eine andere Vorgabe (Groesse/Ecke-Dienst) bewegt das Fenster
+        try {
+            final JSONObject j = new JSONObject().put("aktion", "lage").put("position", position).put("groesse", groesse);
+            if (breite > 0) j.put("breite", (double) breite);
+            melden(c, j);
+        } catch (Exception ignored) { }
     }
 
     static void aus() {

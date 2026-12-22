@@ -33,7 +33,10 @@ from homeassistant.helpers.event import async_track_state_change_event, async_tr
 _LOGGER = logging.getLogger(__name__)
 DOMAIN = "esphomeremote"
 
-MODI = ("adaptiv", "schnell", "normal", "langsam")
+MODI = ("adaptiv", "schnell", "normal", "langsam", "aus")
+# "aus" (2026-12-19): das Dock sucht gar nicht (fenster 0). Aeltere Dock-Firmware kennt das nicht und macht daraus das
+# kleinste Fenster (3 ms alle 10,24 s) - deshalb geht das Intervall mit dem Hoechstwert raus.
+AUS = {"i": 10240, "f": 0}
 # 2026-10-25 (Funkkonzept "Dock, WLAN als Ausweg"): die Remotes werben nicht mehr per Bluetooth fuer HA - schnelles
 # Suchen nach ihnen bringt nichts mehr und nimmt ESP-NOW/WLAN/Geraeten am Dock Funkzeit. Standard jetzt "normal"
 # (wie ein ESPHome-Proxy ab Werk, fuer die anderen Bluetooth-Geraete in HA) und kein Weckruf.
@@ -122,6 +125,8 @@ class DockScan:
         zaehlen = [d for d in links if d not in ohne]
         rem = [{"dev": d, "name": namen.get(d, d), "da": links[d], "zaehlt": d not in ohne,
                 "weg_s": 0 if links[d] else int(jetzt - self.weg_seit.get(d, jetzt))} for d in links]
+        if c["modus"] == "aus":
+            return {"stufe": "aus", "grund": "Suche ausgeschaltet", "remotes": rem, "zaehlen": zaehlen}
         if c["modus"] != "adaptiv":
             return {"stufe": c["modus"], "grund": "fest eingestellt", "remotes": rem, "zaehlen": zaehlen}
         if not zaehlen:
@@ -151,9 +156,9 @@ class DockScan:
         for dock in self.kd.dock_macs():
             s = self.berechnen(dock, links, jetzt)
             self.stand[dock] = s
-            st = c[s["stufe"]]
+            st = AUS if s["stufe"] == "aus" else c[s["stufe"]]
             daten = {"intervall": st["i"], "fenster": st["f"], "grund": f"{s['stufe']}: {s['grund']}"[:60],
-                     "weck_s": c["weck_s"], "weck_intervall": c["schnell"]["i"], "weck_fenster": c["schnell"]["f"],
+                     "weck_s": 0 if s["stufe"] == "aus" else c["weck_s"], "weck_intervall": c["schnell"]["i"], "weck_fenster": c["schnell"]["f"],
                      "remotes": ",".join(s["zaehlen"]), "fenster_verbunden": c.get("fe_verbunden", 30)}
             sig = tuple(sorted(daten.items()))
             # jede Minute wiederholen (sonst faellt das Dock nach 3 min auf seinen Standard), sonst nur bei Aenderung

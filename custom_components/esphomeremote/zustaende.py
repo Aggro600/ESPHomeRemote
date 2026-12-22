@@ -58,14 +58,15 @@ class _Basis(RestoreEntity):
     async def async_added_to_hass(self) -> None:
         """Werte der Remote ueber das Dock nach dem Neustart wiederherstellen (2026-11-10): vorher standen sie bis zur
         naechsten Meldung des Docks auf "nicht verfuegbar" (9 von 13 Werten je Remote). Attribut wiederhergestellt=true,
-        bis das Dock neu meldet. Nur fuer Zustaende mit quelle=dock - alles andere setzt die Integration selbst neu."""
+        bis das Dock neu meldet. Nur fuer Zustaende mit quelle=dock (Akku auch quelle=direkt, dockstatus.BEIDE_WEGE) - alles
+        andere setzt die Integration selbst neu."""
         await super().async_added_to_hass()
         if not self._wiederherstellen or self._zustand is not None:
             return
         last = await self.async_get_last_state()
         if self._zustand is not None:   # inzwischen frisch gemeldet
             return
-        if last is None or last.state in FREI or last.attributes.get("quelle") != "dock":
+        if last is None or last.state in FREI or last.attributes.get("quelle") not in ("dock", "direkt"):
             self.werte("unavailable", {"friendly_name": last.attributes.get("friendly_name")} if last else None)
         else:
             a = dict(last.attributes)

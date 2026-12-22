@@ -46,7 +46,7 @@ POSITIONEN = ("top-right", "top-left", "bottom-right", "bottom-left", "center")
 TITEL_LAGEN = ("top-right", "top-center", "top-left", "bottom-left", "bottom-center", "bottom-right")
 STANDARD = {
     "tv_eingang": {"tv": "", "streamer": "", "cec": "", "erkennung": ""},   # erkennung: nur noch fuer die Umstellung
-    "kamera_tv": {"weg": "app", "streamer": "", "sekunden": 0, "titel": True, "titel_lage": "top-right", "schliessen": True, "name": "", "quelle": "voll",
+    "kamera_tv": {"weg": "app", "streamer": "", "sekunden": 0, "titel": True, "titel_lage": "top-right", "schliessen": True, "merken": True, "name": "", "quelle": "voll",
                   "notify": "", "go2rtc": "", "position": "top-right", "groesse": "Mittel", "kameras": {}},
     # weitere Fernseher (2026-11-05, Nutzer: "mehrere Geraete anlegen, Google Streamer, Magenta Stick ... den Namen
     # frei vergeben ... beide installieren und deinstallieren ... und die Kameras auswaehlen"). Gleicher Aufbau wie
@@ -296,6 +296,33 @@ class Funktionen:
         z["sichtbar"] = False
         self._kamera_zustand()
 
+    async def kamera_lage_vom_streamer(self, sid: str, d: dict) -> None:
+        """Fenster am Tablet verschoben/skaliert/doppelt getippt (App 1.31): Lage fuer das naechste Popup merken.
+        Nichts zuruecksenden - das Fenster ist schon dort."""
+        tid = self.tv_fuer_streamer(str(sid or ""))
+        if tid is None:
+            return
+        t = self._tv(tid)
+        if t is None:
+            return
+        k = t[1]
+        if not k.get("merken", True):
+            return
+        pos, gr = str(d.get("position") or ""), str(d.get("groesse") or "")
+        if pos not in POSITIONEN or gr not in GROESSEN:
+            return
+        k["position"], k["groesse"] = pos, gr
+        try:
+            b = float(d.get("breite") or 0)
+        except (TypeError, ValueError):
+            b = 0
+        if gr != "Fast Vollbild" and 0.1 <= b <= 1:
+            k["breite"] = round(b, 3)
+        else:
+            k.pop("breite", None)
+        await self.kd.store.async_save(self.kd.data)
+        self._kamera_zustand()
+
     def _tv_cfg(self, wahl: str) -> dict | None:
         t = self._tv(wahl)
         return t[1] if t else None
@@ -326,10 +353,13 @@ class Funktionen:
             k["titel_lage"] = k2["titel_lage"]
         if "schliessen" in k2:   # X am Overlay auf Touch-Geraeten (App 1.20)
             k["schliessen"] = bool(k2["schliessen"])
+        if "merken" in k2:   # am Tablet verschobene/skalierte Lage fuer das naechste Popup merken (App 1.31)
+            k["merken"] = bool(k2["merken"])
         if k2.get("position") in POSITIONEN:
             k["position"] = k2["position"]
         if k2.get("groesse") in GROESSEN:
             k["groesse"] = k2["groesse"]
+            k.pop("breite", None)   # feste Groesse gewaehlt: frei gezogene Breite vergessen
         if isinstance(k2.get("kameras"), dict):   # camera.x -> {name, src}; None = entfernen
             for e, v in k2["kameras"].items():
                 if not str(e).startswith("camera."):
@@ -422,7 +452,8 @@ class Funktionen:
             basis += f"/t/{tid or '_'}"
         await st.adb(f"{b} --es aktion zeigen --es kamera {kam} --es name '{name}' --es basis {basis}"
                      f" --es groesse '{k['groesse']}' --es position {k['position']} --ei sekunden {int(k['sekunden'])}"
-                     f" --ez schliessen {'true' if k.get('schliessen', True) else 'false'}"
+                     + (f" --ef breite {float(k['breite']):.3f}" if k.get("breite") and k["groesse"] != "Fast Vollbild" else "")
+                     + f" --ez schliessen {'true' if k.get('schliessen', True) else 'false'}"
                      f" --es titel_lage {k.get('titel_lage') if k.get('titel_lage') in TITEL_LAGEN else 'top-right'}"
                      f" --ez klingel {'true' if k.get('klingel') else 'false'}")
 
@@ -459,7 +490,8 @@ class Funktionen:
             sek = 6
         lage = {"top-left": "links", "top": "mitte", "top-right": "rechts"}.get(str(call.data.get("position") or ""), "rechts")
         d = {"titel": str(call.data.get("title") or "")[:120], "text": str(call.data.get("message") or "")[:400],
-             "icon": str(call.data.get("icon") or ""),   # kein Symbol = keins (2026-12-07, vorher Glocke) "farbe": str(farbe), "sekunden": sek, "bild": bild,
+             "icon": str(call.data.get("icon") or ""),   # kein Symbol = keins (2026-12-07, vorher Glocke)
+             "farbe": str(farbe), "sekunden": sek, "bild": bild,   # 2026-12-21: standen versehentlich im Kommentar
              "lage": lage, "basis": ursprung}
         b64 = base64.b64encode(json.dumps(d, ensure_ascii=False).encode()).decode()
         for _tid, k in ziele:
@@ -633,6 +665,7 @@ class Funktionen:
         if g not in GROESSEN:
             return
         k["groesse"] = g
+        k.pop("breite", None)   # feste Groesse: frei am Tablet gezogene Breite vergessen
         await self.kd.store.async_save(self.kd.data)
         self._kamera_zustand()
         await self._nochmal(tid)

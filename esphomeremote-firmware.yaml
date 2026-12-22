@@ -175,6 +175,13 @@ esphome:
                 ESP_LOGI("wlan", "Bild ohne Weg - kein WLAN dafuer, spaeter noch einmal");
                 return;
               }
+              // Stand-Abfrage der Menue-Seiten/Widgets auch nicht (2026-12-22): kam direkt nach dem Aufwachen, bevor die
+              // Verbindung zum Dock stand, und schaltete jedes Mal 60 s WLAN ein ("Konfiguration ohne Weg", 51x in 11
+              // Tagen) - das Verbinden blockierte dabei den Funk zum Dock. Die naechste Abfrage kommt 5 s spaeter.
+              if (zeile.find("/api/esphomeremote/states") != std::string::npos) {
+                ESP_LOGI("wlan", "Stand-Abfrage ohne Weg - kein WLAN dafuer, spaeter noch einmal");
+                return;
+              }
               wlan_zugriff::bedarf(60000, "Konfiguration ohne Weg");
             };
             lv_obj_remove_flag(id(ps_nurble_btn), LV_OBJ_FLAG_HIDDEN);

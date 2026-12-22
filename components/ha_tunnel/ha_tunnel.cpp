@@ -106,6 +106,19 @@ void HaTunnel::http_task_() {
       else if (!(http_weg_.load() == 0 && http_dock_ && http_dock_(c, vorab))) {
         ESP_LOGW(TAG, "HTTP: kein Weg (weder WLAN noch Link noch Dock)");
         if (ohne_weg) {
+          // Noch nichts gelesen (Dock-Weg gar nicht versucht, z. B. direkt nach dem Aufwachen): die Anfragezeile kurz
+          // holen, damit ohne_weg Bilder/Stand-Abfragen erkennt und dafuer kein WLAN einschaltet (2026-12-22)
+          if (vorab.empty()) {
+            fd_set rr;
+            FD_ZERO(&rr);
+            FD_SET(c, &rr);
+            struct timeval tv2 = {0, 300000};
+            if (lwip_select(c + 1, &rr, nullptr, nullptr, &tv2) > 0) {
+              uint8_t b[160];
+              const int k = lwip_recv(c, b, sizeof(b), 0);
+              if (k > 0) vorab.assign(b, b + k);
+            }
+          }
           std::string zeile((const char *) vorab.data(), std::min<size_t>(vorab.size(), 160));
           const size_t e = zeile.find('\r');
           if (e != std::string::npos) zeile.resize(e);

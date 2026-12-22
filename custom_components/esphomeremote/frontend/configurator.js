@@ -5373,7 +5373,7 @@ Object.defineProperties(EsphomeremoteKonfigurator.prototype, Object.getOwnProper
 // fehlt (hoechstens X min), langsam, wenn alle da sind, und nach einem Weckruf der Remote kurz schnell.
 // Stand live aus sensor.<dock>_suchtempo (JSON {i, f, g, r, p}), Einstellungen esphomeremote/dockscan_get|save.
 // ===========================================================================
-const SCAN_MODI = [["adaptiv", "Automatisch (empfohlen)"], ["schnell", "Immer schnell (wie bisher)"], ["normal", "Immer normal"], ["langsam", "Immer langsam"]];
+const SCAN_MODI = [["adaptiv", "Automatisch (empfohlen)"], ["schnell", "Immer schnell (wie bisher)"], ["normal", "Immer normal"], ["langsam", "Immer langsam"], ["aus", "Aus – keine Suche"]];
 const SCAN_STUFEN = [["schnell", "Schnell"], ["normal", "Normal"], ["langsam", "Langsam"]];
 const DockScan = {
   _scanLaden() {
@@ -5400,10 +5400,11 @@ const DockScan = {
         <td><small>${pz(c[k])} % der Funkzeit</small></td></tr>`).join("");
     const docks = this._dbtDocks().map((d) => {
       const ist = this._scanIst(d.slug), st = (S.stand || {})[d.slug];
-      const stufe = ist ? (SCAN_STUFEN.find(([k]) => c[k].i === ist.i && ist.f <= c[k].f) || [null, `${ist.f}/${ist.i} ms`])[1] : null;
+      const stufe = ist && ist.f === 0 ? "aus" : ist ? (SCAN_STUFEN.find(([k]) => c[k].i === ist.i && ist.f <= c[k].f) || [null, `${ist.f}/${ist.i} ms`])[1] : null;
       const rest = ist && ist.r ? Math.max(0, ist.r - Math.round((Date.now() - ist.seit) / 1000)) : 0;
       const chip = !ist ? `<span class="chip aus">offline oder alte Firmware</span>`
         : ist.p ? `<span class="chip warn">pausiert (Kopplung)</span>`
+        : ist.f === 0 ? `<span class="chip aus">Suche aus</span>`
         : `<span class="chip ${/schnell/i.test(stufe) ? "warn" : "ok"}">${esc(stufe)}</span> <small>${esc(ist.g)}${rest ? ` · noch ${rest} s` : ""}</small>`;
       const rem = (st?.remotes || []).map((r) => `<label class="sw small" title="Zählt für dieses Dock: fehlt sie, sucht das Dock schnell">
           <input type="checkbox" data-ds="zaehlt" data-dock="${d.slug}" data-dev="${esc(r.dev)}" ${r.zaehlt ? "checked" : ""}><span>${esc(r.name)}
@@ -5414,7 +5415,8 @@ const DockScan = {
     return `<details class="dscan"><summary><h2><ha-icon icon="mdi:radar"></ha-icon> Bluetooth-Suche des Docks</h2><small>${esc(SCAN_MODI.find(([v]) => v === c.modus)?.[1] || c.modus)}</small></summary>
       <p class="hint">Wie oft das Dock als Bluetooth-Proxy nach Geräten horcht – für die anderen Bluetooth-Geräte in Home Assistant (Thermometer, LED-Leisten …).
         Die Remotes brauchen das nicht mehr: sie sprechen per Funk (ESP-NOW) mit dem Dock. Empfohlen: <b>Immer normal</b> (wie ein ESPHome-Proxy ab Werk) – schneller Suchen nimmt WLAN, ESP-NOW und den Geräten am Dock Funkzeit.
-        „Automatisch“ stammt aus der Zeit des Bluetooth-Tunnels (sucht schnell, solange eine Remote „fehlt“).</p>
+        „Automatisch“ stammt aus der Zeit des Bluetooth-Tunnels (sucht schnell, solange eine Remote „fehlt“).
+        <b>Aus</b>: das Dock sucht gar nicht – sein Funk bleibt ganz für WLAN, die Remotes und die Geräte am Dock. Sinnvoll, wenn andere Proxys im Raum die Bluetooth-Geräte schon sehen. Braucht eine aktuelle Dock-Firmware (ältere suchen dann nur noch ganz selten).</p>
       <div class="karte">
         <div class="inl"><label class="lbl">Modus <select data-ds="modus">${SCAN_MODI.map(([v, l]) => `<option value="${v}" ${v === c.modus ? "selected" : ""}>${l}</option>`).join("")}</select></label></div>
         <table class="ledtab">${stufen}</table>
@@ -8048,6 +8050,7 @@ const FunktionenTab = {
         ${k.weg === "hatv" ? "" : ez("Ausblenden nach", `<select data-tv="${esc(tid)}" data-fk="sekunden">${[[0, "nie (bis „aus“)"], [15, "15 s"], [30, "30 s"], [60, "1 min"], [120, "2 min"], [300, "5 min"]].map(([v, l]) => `<option value="${v}" ${Number(k.sekunden || 0) === v ? "selected" : ""}>${l}</option>`).join("")}</select>`)}
         ${k.weg === "hatv" ? "" : ez("Name im Bild", `<span class="inl"><label class="sw"><input type="checkbox" data-tv="${esc(tid)}" data-fk="titel" ${k.titel !== false ? "checked" : ""}></label>${k.titel !== false ? `<select data-tv="${esc(tid)}" data-fk="titel_lage" title="Wo der Name im Kamerabild steht">${[["top-right", "oben rechts"], ["top-center", "oben Mitte"], ["top-left", "oben links"], ["bottom-left", "unten links"], ["bottom-center", "unten Mitte"], ["bottom-right", "unten rechts"]].map(([v, l]) => `<option value="${v}" ${(k.titel_lage || "top-right") === v ? "selected" : ""}>${l}</option>`).join("")}</select>` : ""}</span>`)}
         ${k.weg === "hatv" ? "" : ez("X zum Schließen", `<label class="sw"><input type="checkbox" data-tv="${esc(tid)}" data-fk="schliessen" ${k.schliessen !== false ? "checked" : ""}></label>`, "Nur auf Geräten mit Touchscreen (Tablet, Handy): ein X oben rechts im Kamerafenster. Fernseher zeigen es nie.")}
+        ${k.weg === "hatv" ? "" : ez("Lage merken", `<label class="sw"><input type="checkbox" data-tv="${esc(tid)}" data-fk="merken" ${k.merken !== false ? "checked" : ""}></label>`, "Nur auf Touch-Geräten: Das Kamerafenster lässt sich mit dem Finger verschieben (rastet in der Ecke ein), mit zwei Fingern größer/kleiner ziehen und per Doppeltippen auf fast Vollbild schalten; über den Rand wischen schließt es. Ist das an, erscheint das nächste Popup dort und in der Größe, wo du es zuletzt hingeschoben hast.")}
         <div class="fkams">${kamListe(tid, k) || '<div class="none">Keine Kameras in Home Assistant.</div>'}</div>
         ${k.notify || k.weg !== "hatv" ? `<div class="inl" style="margin-top:8px"><button class="btn small" data-tv="${esc(tid)}" data-a="fk_kam" data-e="aus"><ha-icon icon="mdi:television-off"></ha-icon>Kamera ausblenden</button></div>` : ""}</div>`; };
     const tvKarten = [["", c.kamera_tv], ...(c.kamera_tvs || []).map((x) => [x.id, x])].map(([tid, k]) => tvKarte(tid, k)).join("");
@@ -8103,7 +8106,7 @@ const FunktionenTab = {
     if (!f || !c) return false;
     if (["tv", "streamer", "cec"].includes(f)) await this._fktSetzen({ tv_eingang: { [f]: t.value } });
     // Kamera auf dem Fernseher: tv = Kennung des Fernsehers ("" = der erste)
-    else if (t.dataset.tv != null && ["notify", "go2rtc", "position", "groesse", "weg", "quelle", "kstreamer", "sekunden", "titel", "titel_lage", "schliessen", "tvname", "kam_an", "kam_name", "kam_src", "kam_leiste", "kam_leiste_lage", "kam_leiste_wert", "kam_leiste_wert_wann"].includes(f)) {
+    else if (t.dataset.tv != null && ["notify", "go2rtc", "position", "groesse", "weg", "quelle", "kstreamer", "sekunden", "titel", "titel_lage", "schliessen", "merken", "tvname", "kam_an", "kam_name", "kam_src", "kam_leiste", "kam_leiste_lage", "kam_leiste_wert", "kam_leiste_wert_wann"].includes(f)) {
       const tv = t.dataset.tv, k = tv ? (c.kamera_tvs || []).find((x) => x.id === tv) : c.kamera_tv;
       if (!k) return true;
       let w;
@@ -8115,6 +8118,7 @@ const FunktionenTab = {
       } else if (f === "sekunden") w = { sekunden: Number(t.value) };
       else if (f === "titel") w = { titel: t.checked };
       else if (f === "schliessen") w = { schliessen: t.checked };
+      else if (f === "merken") w = { merken: t.checked };
       else if (f === "kam_an") w = { kameras: { [t.dataset.e]: t.checked ? { name: "", src: "" } : null } };
       else { const v = { ...(k.kameras[t.dataset.e] || {}) }; v[{ kam_name: "name", kam_src: "src", kam_leiste: "leiste", kam_leiste_lage: "leiste_lage", kam_leiste_wert: "leiste_wert", kam_leiste_wert_wann: "leiste_wert_wann" }[f]] = t.value; w = { kameras: { [t.dataset.e]: v } }; }
       await this._fktSetzen({ kamera_tv: { tv, ...w } });
