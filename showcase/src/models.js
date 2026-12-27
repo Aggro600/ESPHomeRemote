@@ -96,8 +96,11 @@ export function filamentHex(code) {
 // Einfaerbbare Teile (Tafel "Farben", main.js): Name, Teile, Standard-Spule, Fuzzy Skin moeglich
 export const TEILE = {
   rueckseite: { name: "Rückseite", teile: ["remote_gehaeuse"], farbe: "30105", fuzzy: true },
-  front: { name: "Frontcover", teile: ["remote_abdeckung"], farbe: "30105", fuzzy: true },
-  tasten: { name: "Tasten", teile: ["remote_tasten", "remote_taste_mikro"], farbe: "30105" },
+  front: { name: "Frontcover", teile: ["remote_abdeckung"], farbe: "30105", fuzzy: true, pei: true },
+  // PEI-Struktur (2026-12-27, Nutzer): Frontcover und Tasten liegen mit der Sichtseite auf der strukturierten PEI-Platte.
+  // Bei den Tasten gilt der Schalter fuer alle Tasten samt Symbolen und Farbtasten (pei_teile).
+  tasten: { name: "Tasten", teile: ["remote_tasten", "remote_taste_mikro"], farbe: "30105", pei: true,
+    pei_teile: ["remote_tasten", "remote_taste_mikro", "remote_tasten_symbole", "remote_taste_mikro_symbol", "remote_taste_rot", "remote_taste_gruen", "remote_taste_gelb", "remote_taste_blau", "remote_taste_aus", "remote_taste_aus_symbol"] },
   symbole: { name: "Symbole", teile: ["remote_tasten_symbole"], farbe: "30106" },
   // Symbol der Mikrofon-Taste (2026-12-08, Nutzer: nur das Symbol, nicht die Taste): wie die Symbole oder eigene Farbe
   mikro_symbol: { name: "Mikrofon-Symbol", teile: ["remote_taste_mikro_symbol"], farbe: "symbole", wie: "symbole" },
@@ -108,12 +111,14 @@ export const TEILE = {
   aus_symbol: { name: "Ein/Aus-Symbol", teile: ["remote_taste_aus_symbol"], farbe: "symbole", wie: "symbole" },   // wie die Symbole oder eigene Farbe (2026-12-08)
   dock: { name: "Dock", teile: ["dock_schale", "dock_boden", "dock_taste"], farbe: "30105", fuzzy: true },   // Boden und Dock-Taste in Dockfarbe (2026-12-08)
 };
+const PEI_TEILE = new Set(Object.values(TEILE).filter((t) => t.pei).flatMap((t) => t.pei_teile || t.teile));
+
 // Standardeinstellung (Knopf "Standard laden"): Spule und Fuzzy Skin je Teil. Seit 2026-12-12 alles PETG (Nutzer),
 // Frontcover ohne Fuzzy Skin; sonst wie seine Farbliste vom 08.12. (schwarz, Symbole weiss, Mikrofon/Ein-Aus rot).
 export const STANDARD = {
   rueckseite: { farbe: "30105", fuzzy: true },   // PETG Basic Black (2026-12-27 statt Matte, Nutzer)
-  front: { farbe: "30105" },   // ohne Fuzzy Skin (Nutzer 2026-12-12)
-  tasten: { farbe: "30105" },                    // PETG Basic Black
+  front: { farbe: "30105", pei: true },   // ohne Fuzzy Skin (Nutzer 2026-12-12), PEI-Struktur (2026-12-27)
+  tasten: { farbe: "30105", pei: true },        // PETG Basic Black, PEI-Struktur
   symbole: { farbe: "30106" },                   // PETG Basic White
   mikro_symbol: { farbe: "30201" },              // PETG Basic Red
   farbtasten: { farbe: "original" },
@@ -141,20 +146,34 @@ vec3 fzNormal(vec3 surf_pos, vec3 surf_norm, vec2 dHdxy, float faceDirection) {
   return normalize(abs(fDet) * surf_norm - vGrad);
 }`;
 
-function fuzzyEinbauen(m, mesh, achse) {
-  // ?maske=1: Bereiche mit Fuzzy Skin rot zeigen (Pruefansicht)
+// PEI-Struktur: feine, gleichmaessige Koernung der strukturierten PEI-Platte auf der Sichtseite (Flaechen, deren
+// Normale nach vorn zeigt, +Z der Remote). Koernchen ~0,15 mm, deutlich matter; aus der Ferne nur noch matter.
+// Ein Shader fuer beides: Fuzzy Skin (Attribut _fuzzy, falls vorhanden) und PEI (pei = true).
+function oberflaecheEinbauen(m, mesh, achse, pei) {
+  // ?maske=1: Bereiche mit Fuzzy Skin rot, PEI-Flaechen gruen zeigen (Pruefansicht)
   const maske = new URLSearchParams(location.search).get("maske") === "1" ? 1 : 0;
-  const u = { uFuzzy: { value: 0 }, uAchse: { value: new THREE.Vector3(...achse) }, uSkala: { value: mesh.scale.clone() }, uMaske: { value: maske } };
-  m.userData.fuzzy = u.uFuzzy;
+  const hatFuzzy = !!mesh.geometry.attributes._fuzzy;
+  const u = { uFuzzy: { value: 0 }, uPei: { value: 0 }, uAchse: { value: new THREE.Vector3(...achse) }, uSkala: { value: mesh.scale.clone() }, uMaske: { value: maske } };
+  if (hatFuzzy) m.userData.fuzzy = u.uFuzzy;
+  if (pei) m.userData.pei = u.uPei;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute float _fuzzy; varying float vFuzzy; varying vec3 vObj; uniform vec3 uSkala;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvFuzzy = _fuzzy; vObj = position * uSkala;");
+      .replace("#include <common>", "#include <common>\n" + (hatFuzzy ? "attribute float _fuzzy;" : "") + " varying float vFuzzy; varying vec3 vObj; varying vec3 vObjN; uniform vec3 uSkala;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvFuzzy = " + (hatFuzzy ? "_fuzzy" : "0.0") + "; vObj = position * uSkala; vObjN = normal;");
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying float vFuzzy; varying vec3 vObj; uniform float uFuzzy; uniform vec3 uAchse; uniform float uMaske; uniform vec3 uSkala; uniform mat3 normalMatrix;" + FUZZY_GLSL)
-      .replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.05, 0.05), uMaske * vFuzzy);")
-      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = min(1.0, roughnessFactor + 0.3 * uFuzzy * vFuzzy);")
+      .replace("#include <common>", "#include <common>\nvarying float vFuzzy; varying vec3 vObj; varying vec3 vObjN; uniform float uFuzzy; uniform float uPei; uniform vec3 uAchse; uniform float uMaske; uniform vec3 uSkala; uniform mat3 normalMatrix;" + FUZZY_GLSL)
+      .replace("#include <color_fragment>", `#include <color_fragment>
+      float vPei = uPei * smoothstep(0.92, 0.98, normalize(vObjN).z);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.05, 0.05), uMaske * vFuzzy * uFuzzy);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.8, 0.1), uMaske * vPei);`)
+      .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
+      roughnessFactor = min(1.0, roughnessFactor + 0.3 * uFuzzy * vFuzzy);
+      roughnessFactor = mix(roughnessFactor, max(roughnessFactor, 0.72), vPei);`)
+      .replace("#include <lights_physical_fragment>", `#include <lights_physical_fragment>
+      #ifdef USE_CLEARCOAT
+      material.clearcoat *= 1.0 - 0.85 * vPei;
+      #endif`)
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
       if (uFuzzy > 0.0 && vFuzzy > 0.01) {
         vec3 q = vObj * 1000.0;                       // Millimeter
@@ -169,9 +188,20 @@ function fuzzyEinbauen(m, mesh, achse) {
         float pix = length(fwidth(q));                // mm je Bildpunkt: weit weg ausblenden statt flimmern
         float k = uFuzzy * vFuzzy * clamp(1.5 - pix * 1.5, 0.0, 1.0) * 0.45;
         normal = normalize(normal - k * (gv - normal * dot(gv, normal)));
+      }
+      if (vPei > 0.01) {
+        // Koernung in der Flaeche (x/y): ~0,15 mm grosse Huegelchen, zwei Groessen gemischt
+        vec3 q = vObj * 1000.0 * 6.5;
+        const float e = 0.15;
+        vec2 g = vec2(fzH(q + vec3(e, 0, 0)) - fzH(q - vec3(e, 0, 0)), fzH(q + vec3(0, e, 0)) - fzH(q - vec3(0, e, 0))) / (2.0 * e);
+        vec3 gv = normalMatrix * (vec3(g, 0.0) * uSkala);
+        gv = normalize(gv + 1e-6) * length(g);
+        float pix = length(fwidth(q));                // Koernchen je Bildpunkt: weit weg ausblenden
+        float k = vPei * clamp(1.2 - pix * 0.35, 0.0, 1.0) * 0.5;
+        normal = normalize(normal - k * (gv - normal * dot(gv, normal)));
       }`);
   };
-  m.customProgramCacheKey = () => "fuzzy";
+  m.customProgramCacheKey = () => "oberflaeche" + (hatFuzzy ? "F" : "") + (pei ? "P" : "");
 }
 
 // Explosionsansicht: Versatz je Teil (mm) im eigenen Koordinatensystem.
@@ -212,7 +242,8 @@ export async function modelleLaden(basis, display, fortschritt) {
       o.receiveShadow = true;
       o.userData.ruhe = o.position.clone();
       o.userData.explosion = new THREE.Vector3(...(EXPLOSION[name] || [0, 0, 0])).multiplyScalar(MM);
-      if (o.geometry.attributes._fuzzy) fuzzyEinbauen(m, o, name.startsWith("dock") ? [0, 1, 0] : [0, 0, 1]);
+      const pei = PEI_TEILE.has(name);
+      if (o.geometry.attributes._fuzzy || pei) oberflaecheEinbauen(m, o, name.startsWith("dock") ? [0, 1, 0] : [0, 0, 1], pei);
       teile[name] = o;
     });
   };
@@ -271,6 +302,28 @@ export function farbeSetzen(teile, teil, wert) {
     // Symbole leuchten leicht in ihrer eigenen Farbe (vorher fest weiss: farbige Symbole wirkten blass, 2026-12-08)
     if (m.name === "tasten_symbole") m.emissive.copy(m.color);
   }
+}
+
+// IR-LEDs (2026-12-27, Nutzer): klar (Standard) oder schwarz (IR-Filter-Gehaeuse), in Remote und Dock
+export const IR_LED = {
+  klar: { name: "Klar", color: 0xf2f5f8, roughness: 0.05, metalness: 0, transmission: 0.92, thickness: 0.004, ior: 1.5, clearcoat: 1, clearcoatRoughness: 0.03 },
+  schwarz: { name: "Schwarz", color: 0x141217, roughness: 0.12, metalness: 0, transmission: 0, thickness: 0, ior: 1.5, clearcoat: 1, clearcoatRoughness: 0.05 },
+};
+export const IR_LED_STANDARD = "klar";
+export function irLedSetzen(teile, art) {
+  const { name, color, ...rest } = IR_LED[art] || IR_LED[IR_LED_STANDARD];
+  for (const n of ["remote_platine_ir", "dock_platine_ir"]) {
+    const m = teile[n]?.material;
+    if (!m) continue;
+    const vorher = m.transmission > 0;
+    m.color.set(color);
+    Object.assign(m, rest);
+    if (vorher !== m.transmission > 0) m.needsUpdate = true;
+  }
+}
+
+export function peiSetzen(teile, teil, an) {
+  for (const n of TEILE[teil].pei_teile || TEILE[teil].teile) { const p = teile[n]?.material.userData.pei; if (p) p.value = an ? 1 : 0; }
 }
 
 export function fuzzySetzen(teile, teil, an) {

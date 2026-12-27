@@ -49,7 +49,12 @@ and the colour table of Bambu Studio. Remembered in the browser.
 computed by `tools/build-models.mjs` from the original files and stored as attribute `_FUZZY` per vertex: walls
 across the print direction from which no material is hit within 10 mm along the normal. Screw and key holes stay
 smooth; also excluded are the remote's USB socket and everything closer than 5 mm to the remote inserted in the dock.
-`?maske=1` shows the areas in red. The display contents are sample data; on the device they come from Home Assistant.
+`?maske=1` shows the areas in red.
+
+**PEI texture** (front cover, keys incl. symbols and colour keys, on by default): both are printed face down on a
+textured PEI sheet, so their front faces (normal pointing forward) get a fine grain and a matte finish; `?maske=1`
+shows these faces in green. **IR LEDs**: clear (default) or black, in the remote and the dock. Both choices are part
+of the order list and are read back by "Paste list". The display contents are sample data; on the device they come from Home Assistant.
 
 ## Development
 

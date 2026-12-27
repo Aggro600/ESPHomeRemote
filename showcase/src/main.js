@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { szeneBauen } from "./scene.js";
 import { t, SPRACHE, spracheWaehlen, seiteUebersetzen, EN_LISTE } from "./i18n.js";
-import { modelleLaden, explosionSetzen, TEILE, STANDARD, FILAMENT, filamentHex, farbeSetzen, fuzzySetzen, freigabeLaden } from "./models.js";
+import { modelleLaden, explosionSetzen, TEILE, STANDARD, FILAMENT, filamentHex, farbeSetzen, fuzzySetzen, peiSetzen, irLedSetzen, IR_LED, IR_LED_STANDARD, freigabeLaden } from "./models.js";
 import { Display, schriftenLaden } from "./display.js";
 import { Docking } from "./docking.js";
 import { Kamera } from "./camera.js";
@@ -96,6 +96,7 @@ async function start() {
   tafel.innerHTML = Object.entries(TEILE).map(([k, t]) => `<div class="farbteil" data-teil="${k}">
       <div class="farbkopf"><span>${tx(t.name)}</span>
         ${t.fuzzy ? `<button class="pille klein" data-fuzzy="${k}" aria-pressed="false" title="${tx("Strukturierte Oberfläche wie mit der Slicer-Option Fuzzy Skin (nur Außenwände)")}">${tx("Fuzzy Skin")}</button>` : ""}
+        ${t.pei ? `<button class="pille klein" data-pei="${k}" aria-pressed="false" title="${tx("Sichtseite mit der Struktur der strukturierten PEI-Druckplatte (mit der Sichtseite nach unten gedruckt)")}">${tx("PEI-Struktur")}</button>` : ""}
         ${t.original ? `<button class="pille klein" data-teil="${k}" data-wert="original" aria-pressed="false" title="${tx("Wie gedruckt: Rot, Grün, Gelb, Blau")}">${tx("4 Farben")}</button>` : ""}
         ${t.wie ? `<button class="pille klein" data-teil="${k}" data-wert="${t.wie}" aria-pressed="false" title="${tx("Gleiche Farbe wie")} ${tx(TEILE[t.wie].name)}">${tx("Wie")} ${tx(TEILE[t.wie].name)}</button>` : ""}</div>
       <div class="filawahl">
@@ -104,7 +105,10 @@ async function start() {
       </div>
       <div class="farben" data-farben="${k}"></div>
       <div class="filaname" data-filaname="${k}"></div>
-    </div>`).join("");
+    </div>`).join("") +
+    // IR-LEDs (2026-12-27): kein Filament, nur klar oder schwarz
+    `<div class="farbteil" data-teil="ir_led"><div class="farbkopf"><span>${tx("IR-LEDs")}</span>
+      <div class="segment" role="group" aria-label="${tx("IR-LEDs")}">${Object.entries(IR_LED).map(([a, v]) => `<button data-irled="${a}" aria-pressed="false">${tx(v.name)}</button>`).join("")}</div></div></div>`;
   const wertVon = (k) => farbStand[k]?.farbe || STANDARD[k]?.farbe || TEILE[k].farbe;
   // Auswahl eines Teils zeichnen: Material-Knoepfe, Linien der Auswahlliste, Farbpunkte der Linie
   const zeichnen = (k) => {
@@ -135,11 +139,24 @@ async function start() {
     (farbStand[k] ||= {}).fuzzy = an;
     tafel.querySelector(`[data-fuzzy="${k}"]`)?.setAttribute("aria-pressed", String(an));
   };
+  const irLed = (art) => {
+    if (!IR_LED[art]) art = IR_LED_STANDARD;
+    irLedSetzen(teile, art);
+    farbStand.ir_led = art;
+    tafel.querySelectorAll("[data-irled]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.irled === art)));
+  };
+  const peiS = (k, an) => {
+    peiSetzen(teile, k, an);
+    (farbStand[k] ||= {}).pei = an;
+    tafel.querySelector(`[data-pei="${k}"]`)?.setAttribute("aria-pressed", String(an));
+  };
   tafel.addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (!b) return;
     if (b.dataset.wert) { farbe(b.dataset.teil, b.dataset.wert); merken(); }
     else if (b.dataset.fuzzy) { fuzzy(b.dataset.fuzzy, b.getAttribute("aria-pressed") !== "true"); merken(); }
+    else if (b.dataset.irled) { irLed(b.dataset.irled); merken(); }
+    else if (b.dataset.pei) { peiS(b.dataset.pei, b.getAttribute("aria-pressed") !== "true"); merken(); }
     else if (b.dataset.linie) { ansicht[b.dataset.fteil] = b.dataset.linie; zeichnen(b.dataset.fteil); }
     else if (b.dataset.material) {   // anderes Material: dessen erste Linie zeigen (die Farbe bleibt, bis eine neue gewaehlt ist)
       const k = b.dataset.fteil;
@@ -149,6 +166,7 @@ async function start() {
   // Gemerkte Auswahl aus einer aelteren Fassung (Hex-Farben) gilt nicht mehr: dann die Standardeinstellung
   for (const k of Object.keys(farbStand)) {
     const w = farbStand[k]?.farbe;
+    if (k === "ir_led") continue;
     if (!TEILE[k] || (w && !FREI.has(w) && w !== "original" && w !== TEILE[k].wie)) delete farbStand[k];
   }
   // Erster Besuch (nichts gemerkt): die Standardeinstellung; "wie"-Teile zuletzt, damit sie die richtige Farbe uebernehmen
@@ -156,7 +174,9 @@ async function start() {
   for (const k of reihe) {
     farbe(k, wertVon(k));
     if (TEILE[k].fuzzy) fuzzy(k, farbStand[k]?.fuzzy ?? !!STANDARD[k]?.fuzzy);
+    if (TEILE[k].pei) peiS(k, farbStand[k]?.pei ?? !!STANDARD[k]?.pei);
   }
+  irLed(farbStand.ir_led);
 
   // Bestellliste (2026-12-08, Nutzer: "wie eine kleine Bestell- oder Auftragsliste" zum Kopieren); seit 2026-12-11 mit
   // Bambu-Spulen (Linie, Farbname, Farbcode) und einer Zusammenfassung, welche Spulen gebraucht werden
@@ -173,15 +193,15 @@ async function start() {
       text = `${tt("Wie")} ${tt(TEILE[t.wie].name)} (${spule(codes[0])})`;
     } else { codes = [f]; text = spule(f); }
     const code = codes.length === 1 && !(t.wie && f === t.wie) ? codes[0] : "";
-    return { name: tt(t.name), text, code, codes, fuzzy: !!(t.fuzzy && farbStand[k]?.fuzzy) };
-  })]);
+    return { name: tt(t.name), text, code, codes, fuzzy: !!(t.fuzzy && farbStand[k]?.fuzzy), pei: !!(t.pei && farbStand[k]?.pei) };
+  })]).map(([g, es], i) => [g, i === 0 ? [...es, { name: tt("IR-LEDs"), text: tt(IR_LED[farbStand.ir_led || IR_LED_STANDARD].name), code: "", codes: [] }] : es]);
   const spulen = () => [...new Set(eintraege().flatMap(([, es]) => es.flatMap((e) => e.codes)))].filter((c) => FILAMENT[c]);
   const datum = () => new Date().toLocaleDateString(SPRACHE === "en" ? "en-US" : "de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
   const listeText = () => {
     const z = [`OpenRemote Rev6 + Dock – ${t("Farbauswahl")} (${datum()})`, ""];
     for (const [g, es] of eintraege()) {
       z.push(g);
-      for (const e of es) z.push(`  • ${(e.name + ":").padEnd(20)} ${e.text}${e.code ? ` (${e.code})` : ""}${e.fuzzy ? ", " + t("Fuzzy Skin") : ""}`);
+      for (const e of es) z.push(`  • ${(e.name + ":").padEnd(20)} ${e.text}${e.code ? ` (${e.code})` : ""}${e.fuzzy ? ", " + t("Fuzzy Skin") : ""}${e.pei ? ", " + t("PEI-Struktur") : ""}`);
       z.push("");
     }
     z.push(t("Benötigte Spulen (Bambu Lab)"));
@@ -195,7 +215,7 @@ async function start() {
   const listeZeigen = () => {
     $("listeDatum").textContent = `${t("Farbauswahl vom")} ${datum()}`;
     $("listeInhalt").innerHTML = eintraege().map(([g, es]) => `<div class="liste-gruppe">${esc(g)}</div>` + es.map((e) =>
-      `<div class="liste-zeile"><span>${esc(e.name)}</span><span class="liste-wert"><span>${esc(e.text)}${e.fuzzy ? `<span class="liste-fuzzy">${t("Fuzzy Skin")}</span>` : ""}` +
+      `<div class="liste-zeile"><span>${esc(e.name)}</span><span class="liste-wert"><span>${esc(e.text)}${e.fuzzy ? `<span class="liste-fuzzy">${t("Fuzzy Skin")}</span>` : ""}${e.pei ? `<span class="liste-fuzzy">${t("PEI-Struktur")}</span>` : ""}` +
       `${e.code ? `<small>${esc(e.code)}</small>` : ""}</span><span class="liste-punkte">${e.codes.map(punkt).join("")}</span></span></div>`).join("")).join("") +
       `<div class="liste-gruppe">${t("Benötigte Spulen (Bambu Lab)")}</div>` + spulen().map((c) =>
       `<div class="liste-zeile"><span>${esc(FILAMENT[c].linie.name)}</span><span class="liste-wert"><span>${esc(FILAMENT[c].name)}<small>${c}</small></span><span class="liste-punkte">${punkt(c)}</span></span></div>`).join("");
@@ -212,7 +232,9 @@ async function start() {
       const st = STANDARD[k] || {};
       farbe(k, st.farbe || TEILE[k].farbe);
       if (TEILE[k].fuzzy) fuzzy(k, !!st.fuzzy);
+      if (TEILE[k].pei) peiS(k, !!st.pei);
     }
+    irLed(IR_LED_STANDARD);
     merken();
   };
   $("listeZu").onclick = $("listeSchliessen").onclick = () => liste.close();
@@ -244,9 +266,14 @@ async function start() {
       const m = zeile.match(/^\s*[•·*\-–]?\s*([^:]{2,40}):\s*(.+)$/);
       if (!m) continue;
       const name = norm(m[1]), wert = m[2].trim();
+      if (beide("IR-LEDs").includes(name)) {   // klar / schwarz
+        const art = Object.keys(IR_LED).find((a) => beide(IR_LED[a].name).some((x) => norm(wert).startsWith(x)));
+        if (art) { neu.ir_led = art; erkannt.push("ir_led"); } else fremd.push(m[1].trim());
+        continue;
+      }
       const k = Object.keys(TEILE).find((x) => beide(TEILE[x].name).includes(name));
       if (!k) { if (/\b\d{5}\b|#[0-9a-f]{6}\b/i.test(wert)) fremd.push(m[1].trim()); continue; }
-      const T = TEILE[k], w = norm(wert), e = { fuzzy: /fuzzy\s*skin/i.test(wert) };
+      const T = TEILE[k], w = norm(wert), e = { fuzzy: /fuzzy\s*skin/i.test(wert), pei: /\bpei\b/i.test(wert) };
       const codes = (wert.match(/\b\d{5}\b/g) || []).filter((c) => FREI.has(c));
       const hex = (wert.match(/#([0-9a-f]{6})\b/i) || [])[1];
       if (T.original && beide("4 Farben").some((x) => w.startsWith(x))) e.farbe = "original";
@@ -272,12 +299,14 @@ async function start() {
     const { neu, erkannt, fremd } = listeLesen($("einfuegenText").value);
     if (!erkannt.length) return meld(t("Keine Farben erkannt – bitte den ganzen Text der Bestellliste einfügen."), "warn");
     // erst die Grundteile, dann die "wie"-Teile (folgen der neuen Farbe)
-    for (const k of erkannt.sort((a, b) => (TEILE[a].wie ? 1 : 0) - (TEILE[b].wie ? 1 : 0))) {
+    if (neu.ir_led) irLed(neu.ir_led);
+    for (const k of erkannt.filter((x) => TEILE[x]).sort((a, b) => (TEILE[a].wie ? 1 : 0) - (TEILE[b].wie ? 1 : 0))) {
       farbe(k, neu[k].farbe);
       if (TEILE[k].fuzzy) fuzzy(k, neu[k].fuzzy);
+      if (TEILE[k].pei) peiS(k, neu[k].pei);
     }
     merken();
-    const n = erkannt.length, alle = Object.keys(TEILE).length;
+    const n = erkannt.length, alle = Object.keys(TEILE).length + 1;
     meld(`✓ ${n} ${t("von")} ${alle} ${t("Teilen übernommen")}${fremd.length ? ` · ${t("nicht erkannt:")} ${fremd.join(", ")}` : ""}`, fremd.length || n < alle ? "warn" : "ok");
     if (!fremd.length) setTimeout(() => einf.close(), 900);
   };
