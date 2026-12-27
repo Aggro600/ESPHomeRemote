@@ -688,6 +688,9 @@ class EsphomeremoteKonfigurator extends HTMLElement {
       }
     }
     try {
+      { const mp = this.mpage, gew = mp?.items?.[this.s.mitem];
+        for (const pg of this.cfg.menu?.pages || []) mSortFest(pg);
+        if (gew) this.s.mitem = mp.items.indexOf(gew); }
       const r = await this._hass.callWS({ type: "esphomeremote/save", device: d, config: this.cfg, enabled: this.s.enabled[d] });
       this.s.dirty[d] = false;
       this.s.saved[d] = JSON.stringify(this.cfg); (this.s.savedEn ||= {})[d] = !!this.s.enabled[d];
@@ -2467,6 +2470,17 @@ function ausweichen(rects, i, maxH = 128) {
   return true;
 }
 const ausweichenAn = () => { try { return localStorage.getItem("erk_ausweichen") !== "0"; } catch (e) { return true; } };
+// Feste Anordnung (2026-12-26, Nutzer: Liste unter der Vorschau passte nicht mehr zur Vorschau): Verschieben aendert nur
+// x/y, nicht die Listenreihenfolge - danach und vor dem Speichern nach Position sortieren (oben links zuerst, stabil).
+// Die Firmware fokussiert ohnehin nach Position, die Reihenfolge ist also nur fuer die Liste und den Aufbau wichtig.
+function mSortFest(page) {
+  const it = page?.items;
+  if (page?.flow !== false || !Array.isArray(it) || it.length < 2) return false;
+  if (!it.every((x) => Number.isFinite(x?.x) && Number.isFinite(x?.y))) return false;
+  const vor = it.slice();
+  it.sort((a, b) => a.y - b.y || a.x - b.x);
+  return it.some((x, k) => x !== vor[k]);
+}
 
 // Fluss-Layout wie in der Firmware (components/menu: bauen_)
 
@@ -4088,7 +4102,10 @@ const MenuEditor = {
       };
       this.s.mitem = i;
       if (mode !== "size") this._render();
-      const up = () => { window.removeEventListener("pointermove", onMove); window.removeEventListener("pointerup", up); };
+      const up = () => {
+        window.removeEventListener("pointermove", onMove); window.removeEventListener("pointerup", up);
+        if (moved && mode !== "order" && mSortFest(p)) { this.s.mitem = p.items.indexOf(it); this._render(); }
+      };
       window.addEventListener("pointermove", onMove);
       window.addEventListener("pointerup", up);
       e.preventDefault();

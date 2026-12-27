@@ -1,5 +1,15 @@
 # What's new · Was ist neu
 
+## 2026.12.27.1 (2026-12-27)
+
+- Configurator: on pages with a fixed layout, the list below the preview now stays in order (top left to bottom right) after moving or resizing tiles, so the focus order on the remote follows the position again.
+
+<details><summary>Deutsch</summary>
+
+- Konfigurator: Auf Seiten mit fester Anordnung bleibt die Liste unter der Vorschau nach dem Verschieben oder Vergrößern von Kacheln in der richtigen Reihenfolge (oben links nach unten rechts). Die Reihenfolge auf der Remote folgt damit wieder der Position.
+
+</details>
+
 ## 2026.12.22.1 (2026-12-22)
 
 **Camera popup with gestures (streamer app 1.31).** The camera picture on the tablet/TV now works like picture-in-picture: drag with one finger (snaps to the corners), pinch to resize, double tap for almost full screen and back, swipe over the edge to close. New switch "Lage merken" (remember position, on by default): the next popup opens at the same place and size. Also a fix for notice banners (colour, duration, picture).
