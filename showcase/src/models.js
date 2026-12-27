@@ -95,8 +95,8 @@ export function filamentHex(code) {
 
 // Einfaerbbare Teile (Tafel "Farben", main.js): Name, Teile, Standard-Spule, Fuzzy Skin moeglich
 export const TEILE = {
-  rueckseite: { name: "Rückseite", teile: ["remote_gehaeuse"], farbe: "35101", fuzzy: true },
-  front: { name: "Frontcover", teile: ["remote_abdeckung"], farbe: "35101", fuzzy: true },
+  rueckseite: { name: "Rückseite", teile: ["remote_gehaeuse"], farbe: "30105", fuzzy: true },
+  front: { name: "Frontcover", teile: ["remote_abdeckung"], farbe: "30105", fuzzy: true },
   tasten: { name: "Tasten", teile: ["remote_tasten", "remote_taste_mikro"], farbe: "30105" },
   symbole: { name: "Symbole", teile: ["remote_tasten_symbole"], farbe: "30106" },
   // Symbol der Mikrofon-Taste (2026-12-08, Nutzer: nur das Symbol, nicht die Taste): wie die Symbole oder eigene Farbe
@@ -106,20 +106,20 @@ export const TEILE = {
     original: { remote_taste_rot: "30201", remote_taste_gruen: "30502", remote_taste_gelb: "30404", remote_taste_blau: "30604" } },
   aus: { name: "Ein/Aus-Taste", teile: ["remote_taste_aus"], farbe: "30201" },
   aus_symbol: { name: "Ein/Aus-Symbol", teile: ["remote_taste_aus_symbol"], farbe: "symbole", wie: "symbole" },   // wie die Symbole oder eigene Farbe (2026-12-08)
-  dock: { name: "Dock", teile: ["dock_schale", "dock_boden", "dock_taste"], farbe: "35101", fuzzy: true },   // Boden und Dock-Taste in Dockfarbe (2026-12-08)
+  dock: { name: "Dock", teile: ["dock_schale", "dock_boden", "dock_taste"], farbe: "30105", fuzzy: true },   // Boden und Dock-Taste in Dockfarbe (2026-12-08)
 };
 // Standardeinstellung (Knopf "Standard laden"): Spule und Fuzzy Skin je Teil. Seit 2026-12-12 alles PETG (Nutzer),
 // Frontcover ohne Fuzzy Skin; sonst wie seine Farbliste vom 08.12. (schwarz, Symbole weiss, Mikrofon/Ein-Aus rot).
 export const STANDARD = {
-  rueckseite: { farbe: "35101", fuzzy: true },   // PETG Matte Black
-  front: { farbe: "35101" },   // ohne Fuzzy Skin (Nutzer 2026-12-12)
+  rueckseite: { farbe: "30105", fuzzy: true },   // PETG Basic Black (2026-12-27 statt Matte, Nutzer)
+  front: { farbe: "30105" },   // ohne Fuzzy Skin (Nutzer 2026-12-12)
   tasten: { farbe: "30105" },                    // PETG Basic Black
   symbole: { farbe: "30106" },                   // PETG Basic White
   mikro_symbol: { farbe: "30201" },              // PETG Basic Red
   farbtasten: { farbe: "original" },
   aus: { farbe: "30201" },
   aus_symbol: { farbe: "symbole" },
-  dock: { farbe: "35101", fuzzy: true },
+  dock: { farbe: "30105", fuzzy: true },
 };
 
 // Fuzzy Skin als Oberflaechenstruktur: nur wo das Modell es erlaubt (Attribut _fuzzy aus tools/build-models.mjs:
