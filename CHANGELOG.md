@@ -1,5 +1,17 @@
 # What's new · Was ist neu
 
+## 2026.12.28.2 (2026-12-28)
+
+**New look for the progress bar in the camera picture (streamer app 1.34).** The bar below a camera picture, e.g. for a 3D printer ("how long left"), now matches the volume bar: glass panel glowing in the state colour (blue running, amber paused, green done), icon in a ring, percent as a pill, a light sweep along the bar and a pulsing tip. On the right it shows "done at 14:30", with a check mark when finished.
+- Volume bar: the percent sign now uses the same font and colour as the number and glows along when the volume goes up or down.
+
+<details><summary>Deutsch</summary>
+
+**Neues Design für die Fortschrittsleiste im Kamerabild (Streamer-App 1.34).** Die Leiste unter einem Kamerabild, z. B. beim 3D-Drucker („wie lange noch“), passt jetzt optisch zur Lautstärke-Leiste: Glas-Feld mit Leuchten in der Zustandsfarbe (blau läuft, gelb pausiert, grün fertig), Symbol im Ring, Prozent als Pille, ein Lichtschimmer läuft über die Leiste, die Spitze pulsiert. Rechts steht „fertig um 14:30 Uhr“, ist der Druck fertig, gibt es einen Haken.
+- Lautstärke-Leiste: Das Prozentzeichen hat jetzt dieselbe Schrift und Farbe wie die Zahl und leuchtet beim Lauter- und Leiserstellen mit.
+
+</details>
+
 ## 2026.12.28.1 (2026-12-28)
 
 **Volume bar on the TV (streamer app 1.32).** When a volume changes (e.g. speakers, AV receiver or a media player), the streamer shows a TV-style bar: from where to where it was set, the lost piece drains red (quieter), the new piece fills green (louder), plus the difference as a coloured pill and the number in the direction colour. Set it up under Functions › TV card › "Volume bar": source, mute entity, "only when" (e.g. TV on), position (9 spots + margins), width, size, opacity, rounding, duration, colours, effect and every element on its own. New service `esphomeremote.tv_volume` (value, from, muted, tv). The bar reaches the app within a few milliseconds over a direct, key-protected connection.

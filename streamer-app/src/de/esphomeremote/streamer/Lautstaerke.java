@@ -289,7 +289,8 @@ final class Lautstaerke {
                 strich = new Paint(Paint.ANTI_ALIAS_FLAG), fuell = new Paint(Paint.ANTI_ALIAS_FLAG),
                 stueck = new Paint(Paint.ANTI_ALIAS_FLAG), marke = new Paint(Paint.ANTI_ALIAS_FLAG),
                 spitze = new Paint(Paint.ANTI_ALIAS_FLAG), symbol = new Paint(Paint.ANTI_ALIAS_FLAG),
-                welle = new Paint(Paint.ANTI_ALIAS_FLAG), diff = new Paint(Paint.ANTI_ALIAS_FLAG);
+                welle = new Paint(Paint.ANTI_ALIAS_FLAG), diff = new Paint(Paint.ANTI_ALIAS_FLAG),
+                einh = new Paint(Paint.ANTI_ALIAS_FLAG);   // Einheit (%) wie die Zahl: gleiche Schrift, Farbe, Leuchten (2026-12-28)
         private final RectF r = new RectF();
         private final Path p = new Path();
         private float anteil, geist, ziel, start;   // Fuellung, Ende des Stuecks, Zielwert, Ausgangswert (0..1)
@@ -326,6 +327,8 @@ final class Lautstaerke {
             zahl.setTextSize(17f * dp);
             klein.setTypeface(leicht);
             klein.setTextSize(13f * dp);
+            einh.setTypeface(mittel);
+            einh.setTextSize(13.5f * dp);   // etwas kleiner als die Zahl, gleiche Staerke - sitzt auf derselben Grundlinie
             diff.setTypeface(mittel);
             diff.setTextSize(10.5f * dp);
             diff.setFontFeatureSettings("tnum");
@@ -465,15 +468,18 @@ final class Lautstaerke {
                 x -= zahl.measureText("Stumm");
                 c.drawText("Stumm", x, grund, zahl);
             } else {
-                if (!st.einheit.isEmpty()) {
-                    x -= klein.measureText(st.einheit);
-                    c.drawText(st.einheit, x, grund, klein);
-                    x -= 3 * dp;
-                }
                 // grosse Zahl: zaehlt zum neuen Wert, waehrend der Aenderung gruen/rot eingefaerbt
                 final int rf = richtungZahl > 0 ? st.lauter : st.leiser;
                 zahl.setColor(misch(st.text, heller(rf, 0.15f), ton));
                 zahl.setShadowLayer(9 * dp * ton + 0.01f, 0, 0, alpha(rf, Math.round(0x99 * ton)));
+                // Einheit gehoert zur Zahl (Nutzer 2026-12-28: "%" war duenn und grau, wirkte nicht zugehoerig)
+                if (!st.einheit.isEmpty()) {
+                    einh.setColor(zahl.getColor());
+                    einh.setShadowLayer(9 * dp * ton + 0.01f, 0, 0, alpha(rf, Math.round(0x99 * ton)));
+                    x -= einh.measureText(st.einheit);
+                    c.drawText(st.einheit, x, grund, einh);
+                    x -= 1.5f * dp;
+                }
                 // beim Zaehlen nur ganze Zahlen (Nutzer: Komma mit Nachkommastelle flackerte kurz auf)
                 x = ziffern(c, zahlText(Math.abs(wert - Math.round(wert)) < 0.05f ? Math.round(zahlAnz) : Math.round(zahlAnz * 10) / 10f), x, grund, zahl);
                 final boolean geaendert = !zahlText(startWert).equals(zahlText(wert));
