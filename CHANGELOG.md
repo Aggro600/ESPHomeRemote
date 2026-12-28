@@ -1,5 +1,17 @@
 # What's new · Was ist neu
 
+## 2026.12.28.4 (2026-12-28)
+
+Volume bar: all numbers on one line, percent sign also on the start value and in the pill. New "Orientation" setting (horizontal or vertical) for the streamer volume bar, with preview in the configurator. Streamer app 1.35.
+- Streamer app 1.34
+
+<details><summary>Deutsch</summary>
+
+Lautstärke-Leiste: alle Zahlen auf einer Linie, Prozentzeichen auch beim Startwert und in der Pille. Neue Einstellung „Ausrichtung“ (waagerecht oder senkrecht) für die Lautstärke-Leiste am Streamer, im Konfigurator mit Vorschau. Streamer-App 1.35.
+- Streamer-App 1.34
+
+</details>
+
 ## 2026.12.28.3 (2026-12-28)
 
 - **SD card: no more restart after mounting.** If the card had no stored free-cluster count, the remote read the whole allocation table (several seconds on 32 GB) and was restarted by the watchdog. Free space is now worked out in the background; the SD page shows "being determined …" meanwhile, and `/sd/api/info` reports `free: -1`. Thanks for the detailed report!

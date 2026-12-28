@@ -147,6 +147,7 @@ final class Lautstaerke {
     static final class Stil {
         String lage = "top-center", name = "Lautsprecher", einheit = "%";
         float rx = 0, ry = 4.5f, breite = 36, skala = 100, deck = 84, rund = 15;
+        boolean vertikal = false;   // 2026-12-28: senkrechte Leiste (fuellt von unten nach oben), "breite" = Laenge in % der Hoehe
         boolean rahmen = true, effekt = true, vonnach = true, differenz = true, zaehlen = true, faerben = true, marke = true, symbol = true, striche = true, titel = true;
         int farbe = 0xFF60A5FA, leiser = 0xFFF87171, lauter = 0xFF4ADE80, text = 0xFFFFFFFF;
         long stehen = 600, nachlauf = 480;
@@ -156,6 +157,7 @@ final class Lautstaerke {
             final String l = txt(b, "lage", s.lage);
             if (l.matches("(top|center|bottom)-(left|center|right)|center")) s.lage = l;
             s.name = txt(b, "name", s.name);
+            s.vertikal = "vertikal".equals(txt(b, "ausrichtung", "horizontal"));
             s.einheit = txt(b, "einheit", s.einheit);
             s.rx = zahl(b, "rx", s.rx, 0, 45);
             s.ry = zahl(b, "ry", s.ry, 0, 45);
@@ -183,7 +185,7 @@ final class Lautstaerke {
         }
 
         String schluessel() {   // was das Fenster selbst betrifft - aendert es sich, wird das Fenster neu gebaut
-            return lage + "|" + rx + "|" + ry + "|" + breite + "|" + skala;
+            return lage + "|" + rx + "|" + ry + "|" + breite + "|" + skala + "|" + vertikal;
         }
     }
 
@@ -217,8 +219,10 @@ final class Lautstaerke {
         final DisplayMetrics m = s.getResources().getDisplayMetrics();
         final float dp = m.density * st.skala / 100f;
         final float pad = 16 * dp;   // ringsum Platz fuer den Schatten
-        final int breite = Math.round(Math.min(m.widthPixels, m.widthPixels * st.breite / 100f + 2 * pad));
-        final int hoehe = Math.round(Feld.HOEHE * dp + 2 * pad);
+        final int breite = st.vertikal ? Math.round(Feld.BREITE_V * dp + 2 * pad)
+                : Math.round(Math.min(m.widthPixels, m.widthPixels * st.breite / 100f + 2 * pad));
+        final int hoehe = st.vertikal ? Math.round(Math.min(m.heightPixels, Math.max(Feld.KOPF_V * dp + 80 * dp, m.heightPixels * st.breite / 100f) + 2 * pad))
+                : Math.round(Feld.HOEHE * dp + 2 * pad);
         final WindowManager.LayoutParams lp = new WindowManager.LayoutParams(breite, hoehe,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
@@ -235,15 +239,17 @@ final class Lautstaerke {
         if (gv != Gravity.CENTER_VERTICAL) lp.y = Math.max(0, lp.y);
         lp.setTitle("ESPHomeRemote Lautstaerke");
         final Feld f = new Feld(s, st, dp, gv == Gravity.BOTTOM ? 1 : -1);
+        // senkrecht am Rand: kommt seitlich herein
+        f.seitlich = st.vertikal && gh != Gravity.CENTER_HORIZONTAL ? (gh == Gravity.LEFT ? -1 : 1) : 0;
         f.sofort(von < 0 ? anteil : von, Float.isNaN(vonWert) ? wert : vonWert, stumm);
         if (von >= 0 && Math.abs(von - anteil) > 0.00001f) f.setzen(anteil, wert, stumm);
         feld = f;
         f.setAlpha(0f);
-        f.setTranslationY(f.richtung * 14 * dp);
+        if (f.seitlich != 0) f.setTranslationX(f.seitlich * 14 * dp); else f.setTranslationY(f.richtung * 14 * dp);
         f.setScaleX(0.94f);
         f.setScaleY(0.94f);
         ((WindowManager) s.getSystemService(Context.WINDOW_SERVICE)).addView(f, lp);
-        f.animate().alpha(1f).translationY(0).scaleX(1f).scaleY(1f).setDuration(320)
+        f.animate().alpha(1f).translationY(0).translationX(0).scaleX(1f).scaleY(1f).setDuration(320)
                 .setInterpolator(new android.view.animation.OvershootInterpolator(1.2f)).start();
     }
 
@@ -267,7 +273,7 @@ final class Lautstaerke {
         if (f == null || f.getTag() != null) return;
         f.setTag("weg");
         f.animate().cancel();
-        f.animate().alpha(0f).translationY(f.richtung * 10 * f.dp).setDuration(380)
+        (f.seitlich != 0 ? f.animate().alpha(0f).translationX(f.seitlich * 10 * f.dp) : f.animate().alpha(0f).translationY(f.richtung * 10 * f.dp)).setDuration(380)
                 .setInterpolator(new AccelerateInterpolator(1.4f)).withEndAction(() -> entfernen(f)).start();
     }
 
@@ -280,6 +286,8 @@ final class Lautstaerke {
     // Oben Symbol + Name links, "von -> nach" rechts; darunter mit Abstand die Leiste, beides senkrecht mittig.
     private static final class Feld extends View {
         static final int HOEHE = 72;   // dp (mal Skala), Glas-Feld
+        static final int BREITE_V = 92, KOPF_V = 104;   // senkrecht: Breite des Felds, Hoehe des Kopfs ueber der Leiste
+        int seitlich;                  // senkrecht am Rand: -1 von links, 1 von rechts herein
         Stil stil;
         final float dp;
         final int richtung;            // -1 kommt von oben, 1 von unten
@@ -440,8 +448,9 @@ final class Lautstaerke {
         @Override protected void onDraw(Canvas c) {
             final Stil st = stil;
             final float pad = 16 * dp, rd = st.rund * dp;
-            r.set(pad, pad, getWidth() - pad, pad + HOEHE * dp);
-            final float oben = r.top, links = r.left, rechts = r.right;
+            final boolean vert = st.vertikal;
+            r.set(pad, pad, getWidth() - pad, vert ? getHeight() - pad : pad + HOEHE * dp);
+            final float oben = r.top, links = r.left, rechts = r.right, unten = r.bottom;
             glas.setColor(alpha(0xFF0E1016, Math.round(st.deck * 2.55f)));
             final int rfx = richtungZahl > 0 ? st.lauter : st.leiser;
             final float tn = richtungZahl != 0 ? ton : 0f;
@@ -453,9 +462,16 @@ final class Lautstaerke {
                 c.drawRoundRect(r, rd, rd, rand);
                 rand.setColor(0x24FFFFFF);
             }
-            final float li = links + 18 * dp, re = rechts - 18 * dp;
+            final float li, re, ly;
+            if (!vert) { li = links + 18 * dp; re = rechts - 18 * dp; ly = oben + 49 * dp; }
+            else {   // senkrecht: dieselbe Leiste, um -90 Grad gedreht (links -> unten, rechts -> oben)
+                final float y0 = oben + KOPF_V * dp, y1 = unten - 20 * dp, cy = (y0 + y1) / 2, hl = (y1 - y0) / 2;
+                ly = cy; li = (links + rechts) / 2 - hl; re = (links + rechts) / 2 + hl;
+            }
+            if (vert) kopfV(c, st, (links + rechts) / 2, oben);
+            else {
             // Kopfzeile (Mitte 26 dp unter der Oberkante)
-            final float mitte = oben + 26 * dp, grund = mitte + 6 * dp;
+            final float mitte = oben + 26 * dp, grund = mitte + hoehe(zahl) / 2;   // grosse Zahl genau mittig (2026-12-28)
             name.setColor(alpha(st.text, 0x8C));
             zahl.setColor(st.text);
             klein.setColor(alpha(st.text, 0x8C));
@@ -486,10 +502,11 @@ final class Lautstaerke {
                 if (geaendert && st.differenz) {
                     // Kapsel mit Dreieck und Differenz zwischen altem und neuem Wert ("40 [▲ 14] 54 %")
                     final float d = wert - startWert;
-                    final String dt = zahlText(Math.abs(d));
+                    // 2026-12-28 (Nutzer): Differenz mit Einheit ("▲ 3 %") und alles auf einer Mittellinie mit den Zahlen
+                    final String dt = zahlText(Math.abs(d)) + (st.einheit.isEmpty() ? "" : " " + st.einheit);
                     final float kh = 17 * dp, tri = 6 * dp, kb = 7 * dp + tri + 4 * dp + diff.measureText(dt) + 7 * dp;
                     x -= 8 * dp;
-                    final float kx = x - kb, ky = mitte - 1 * dp;
+                    final float kx = x - kb, ky = mitte;
                     c.save();
                     c.scale(kapsel, kapsel, kx + kb / 2, ky);
                     final int kf = d > 0 ? st.lauter : st.leiser;
@@ -511,17 +528,28 @@ final class Lautstaerke {
                     diff.setColor(heller(kf, 0.2f));
                     diff.setShadowLayer(0.01f, 0, 0, 0);
                     diff.setTextAlign(Paint.Align.LEFT);
-                    c.drawText(dt, tx0 + tri + 4 * dp, ky + 3.6f * dp, diff);
+                    c.drawText(dt, tx0 + tri + 4 * dp, ky + hoehe(diff) / 2, diff);
                     c.restore();
                     x = kx - 8 * dp;
                 } else if (geaendert) {
                     x -= klein.measureText("  →  ");
-                    c.drawText("  →  ", x, grund, klein);
+                    c.drawText("  →  ", x, mitte + hoehe(klein) / 2, klein);
                 }
-                if (geaendert && st.vonnach) ziffern(c, zahlText(startWert), x, grund, klein);
+                if (geaendert && st.vonnach) {
+                    // Ausgangswert mit Einheit, wie die grosse Zahl auf der Mittellinie
+                    final float kg = mitte + hoehe(klein) / 2;
+                    if (!st.einheit.isEmpty()) {
+                        x -= klein.measureText(st.einheit);
+                        c.drawText(st.einheit, x, kg, klein);
+                        x -= 1.5f * dp;
+                    }
+                    ziffern(c, zahlText(startWert), x, kg, klein);
+                }
             }
-            // Leiste (49 dp unter der Oberkante)
-            final float ly = oben + 49 * dp, lh = 3f * dp, br = re - li;
+            }
+            // Leiste (49 dp unter der Oberkante; senkrecht gedreht)
+            final float lh = (vert ? 4f : 3f) * dp, br = re - li;
+            if (vert) { c.save(); c.rotate(-90, (li + re) / 2, ly); }
             r.set(li, ly - lh / 2, re, ly + lh / 2);
             c.drawRoundRect(r, lh, lh, spur);
             if (st.striche) for (int i = 1; i < 10; i++) {
@@ -566,9 +594,89 @@ final class Lautstaerke {
                 r.set(sx - 1.7f * dp, ly - sh, sx + 1.7f * dp, ly + sh);
                 c.drawRoundRect(r, 2 * dp, 2 * dp, spitze);
             }
+            if (vert) c.restore();
+        }
+
+        private static float zellen(String t, Paint pa) {   // Breite wie ziffern() sie zeichnet
+            float zw = 0, w = 0;
+            for (char d = '0'; d <= '9'; d++) zw = Math.max(zw, pa.measureText(String.valueOf(d)));
+            for (int i = 0; i < t.length(); i++) w += Character.isDigit(t.charAt(i)) ? zw : pa.measureText(String.valueOf(t.charAt(i)));
+            return w;
+        }
+
+        // Kopf der senkrechten Leiste: Symbol, grosse Zahl, Differenz-Pille, Ausgangswert - alles mittig untereinander
+        private void kopfV(Canvas c, Stil st, float cx, float oben) {
+            zahl.setColor(st.text);
+            klein.setColor(alpha(st.text, 0x8C));
+            symbol.setColor(alpha(st.text, 0xE6));
+            if (st.symbol) lautsprecher(c, cx - 10 * dp, oben + 20 * dp);
+            final float zy = oben + 44 * dp + hoehe(zahl) / 2;
+            if (stumm) {
+                zahl.setColor(st.text);
+                zahl.setShadowLayer(0.01f, 0, 0, 0);
+                c.drawText("Stumm", cx - zahl.measureText("Stumm") / 2, zy, zahl);
+                return;
+            }
+            final int rf = richtungZahl > 0 ? st.lauter : st.leiser;
+            zahl.setColor(misch(st.text, heller(rf, 0.15f), ton));
+            zahl.setShadowLayer(9 * dp * ton + 0.01f, 0, 0, alpha(rf, Math.round(0x99 * ton)));
+            final String zt = zahlText(Math.abs(wert - Math.round(wert)) < 0.05f ? Math.round(zahlAnz) : Math.round(zahlAnz * 10) / 10f);
+            final float ew = st.einheit.isEmpty() ? 0 : einh.measureText(st.einheit) + 1.5f * dp;
+            float x = cx + (zellen(zt, zahl) + ew) / 2;
+            if (!st.einheit.isEmpty()) {
+                einh.setColor(zahl.getColor());
+                einh.setShadowLayer(9 * dp * ton + 0.01f, 0, 0, alpha(rf, Math.round(0x99 * ton)));
+                x -= einh.measureText(st.einheit);
+                c.drawText(st.einheit, x, zy, einh);
+                x -= 1.5f * dp;
+            }
+            ziffern(c, zt, x, zy, zahl);
+            final boolean geaendert = !zahlText(startWert).equals(zahlText(wert));
+            if (!geaendert) return;
+            if (st.differenz) {
+                final float d = wert - startWert;
+                final String dt = zahlText(Math.abs(d)) + (st.einheit.isEmpty() ? "" : " " + st.einheit);
+                final float kh = 17 * dp, tri = 6 * dp, kb = 7 * dp + tri + 4 * dp + diff.measureText(dt) + 7 * dp;
+                final float kx = cx - kb / 2, ky = oben + 68 * dp;
+                c.save();
+                c.scale(kapsel, kapsel, cx, ky);
+                final int kf = d > 0 ? st.lauter : st.leiser;
+                stueck.setColor(alpha(kf, 0x2E));
+                stueck.setShadowLayer(8 * dp, 0, 0, alpha(kf, 0x55));
+                r.set(kx, ky - kh / 2, kx + kb, ky + kh / 2);
+                c.drawRoundRect(r, kh / 2, kh / 2, stueck);
+                rand.setColor(alpha(kf, 0x80));
+                c.drawRoundRect(r, kh / 2, kh / 2, rand);
+                rand.setColor(0x24FFFFFF);
+                symbol.setColor(kf);
+                final float tx0 = kx + 7 * dp, th = tri * 0.86f;
+                p.reset();
+                if (d > 0) { p.moveTo(tx0, ky + th / 2); p.lineTo(tx0 + tri, ky + th / 2); p.lineTo(tx0 + tri / 2, ky - th / 2); }
+                else { p.moveTo(tx0, ky - th / 2); p.lineTo(tx0 + tri, ky - th / 2); p.lineTo(tx0 + tri / 2, ky + th / 2); }
+                p.close();
+                c.drawPath(p, symbol);
+                symbol.setColor(alpha(st.text, 0xE6));
+                diff.setColor(heller(kf, 0.2f));
+                diff.setShadowLayer(0.01f, 0, 0, 0);
+                diff.setTextAlign(Paint.Align.LEFT);
+                c.drawText(dt, tx0 + tri + 4 * dp, ky + hoehe(diff) / 2, diff);
+                c.restore();
+            }
+            if (st.vonnach) {   // Ausgangswert klein darunter
+                final String vt = zahlText(startWert) + (st.einheit.isEmpty() ? "" : " " + st.einheit);
+                final float vy = oben + 88 * dp + hoehe(klein) / 2;
+                c.drawText(vt, cx - klein.measureText(vt) / 2, vy, klein);
+            }
         }
 
         // Zahl rechtsbuendig bis x, jede Ziffer mittig in einer Zelle fester Breite - nichts wackelt
+        // Hoehe der Ziffern ueber der Grundlinie - damit Texte verschiedener Groesse genau mittig auf einer Linie sitzen
+        private final android.graphics.Rect zb = new android.graphics.Rect();
+        private float hoehe(Paint pa) {
+            pa.getTextBounds("0", 0, 1, zb);
+            return -zb.top;
+        }
+
         private static float ziffern(Canvas c, String t, float x, float y, Paint pa) {
             float zw = 0;
             for (char d = '0'; d <= '9'; d++) zw = Math.max(zw, pa.measureText(String.valueOf(d)));

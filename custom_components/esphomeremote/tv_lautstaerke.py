@@ -40,6 +40,7 @@ STANDARD = {
     "anzeige": "prozent",   # prozent | wert (Rohwert der Quelle, z. B. 0-43)
     "sekunden": 3.0,
     "lage": "top-center",
+    "ausrichtung": "horizontal",   # horizontal | vertikal (2026-12-28, App 1.34: senkrecht, fuellt von unten nach oben)
     "rx": 0.0, "ry": 4.5,    # Abstand zum Rand in % des Bildschirms
     "breite": 36.0,          # % der Bildschirmbreite
     "skala": 100.0,          # % Groesse von Schrift/Leiste/Feld
@@ -80,6 +81,8 @@ def setzen(alt: dict | None, neu: dict) -> dict:
             if re.fullmatch(r"#[0-9A-Fa-f]{6}", str(v or "")):
                 lt[k] = str(v).upper()
         elif k == "lage" and v in LAGEN:
+            lt[k] = v
+        elif k == "ausrichtung" and v in ("horizontal", "vertikal"):
             lt[k] = v
         elif k == "anzeige" and v in ("prozent", "wert"):
             lt[k] = v
@@ -182,7 +185,7 @@ class TvLautstaerke:
             if von is not None:
                 d["von"] = round(von, 1)
         d.update({"stumm": int(stumm), "name": lt["name"] if lt["titel"] else "", "ms": int(lt["sekunden"] * 1000),
-                  "lage": lt["lage"], "rx": lt["rx"], "ry": lt["ry"], "breite": lt["breite"], "skala": lt["skala"],
+                  "lage": lt["lage"], "ausrichtung": lt["ausrichtung"], "rx": lt["rx"], "ry": lt["ry"], "breite": lt["breite"], "skala": lt["skala"],
                   "deck": lt["deck"], "rund": lt["rund"], "stehen": lt["stehen"], "nachlauf": lt["nachlauf"]})
         for k in FARBEN:
             d[k] = lt[k]

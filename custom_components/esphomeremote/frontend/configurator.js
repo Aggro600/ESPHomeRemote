@@ -8109,11 +8109,16 @@ const FunktionenTab = {
     const LAGEN = [["top-left", "↖"], ["top-center", "↑"], ["top-right", "↗"], ["center-left", "←"], ["center", "•"], ["center-right", "→"], ["bottom-left", "↙"], ["bottom-center", "↓"], ["bottom-right", "↘"]];
     // Vorschau: kleiner Bildschirm mit dem Feld an seiner Stelle (gleiche Masse wie in der App: 72 dp hoch bei 1080p/2x)
     const [lv, lh] = lt.lage === "center" ? ["center", "center"] : lt.lage.split("-");
-    const sk = lt.skala / 100, bw = 240, bh = 135, fb = bw * lt.breite / 100, fh = bh * (72 * sk) / 540;
+    // senkrecht (2026-12-28, App 1.34): 92 dp breit, "Breite" ist dann die Laenge in % der Bildhoehe
+    const vt = lt.ausrichtung === "vertikal", sk = lt.skala / 100, bw = 240, bh = 135;
+    const fb = vt ? bw * (92 * sk) / 960 : bw * lt.breite / 100, fh = vt ? Math.max(bh * (184 * sk) / 540, bh * lt.breite / 100) : bh * (72 * sk) / 540;
     const px = lh === "left" ? bw * lt.rx / 100 : lh === "right" ? bw - fb - bw * lt.rx / 100 : (bw - fb) / 2 + bw * lt.rx / 100;
     const py = lv === "top" ? bh * lt.ry / 100 : lv === "bottom" ? bh - fh - bh * lt.ry / 100 : (bh - fh) / 2 + bh * lt.ry / 100;
     const glas = `rgba(14,16,22,${(lt.deck / 100).toFixed(2)})`;
-    const vorschau = `<div class="ltvor" title="Vorschau – so sitzt die Leiste auf dem Fernseher"><div class="ltfeld" style="left:${px}px;top:${py}px;width:${fb}px;height:${fh}px;background:${glas};border-radius:${Math.max(1, lt.rund * sk * bh / 540)}px;${lt.rahmen ? "border:1px solid rgba(255,255,255,.18)" : ""}">
+    const vorschau = vt ? `<div class="ltvor" title="Vorschau – so sitzt die Leiste auf dem Fernseher"><div class="ltfeld" style="left:${px}px;top:${py}px;width:${fb}px;height:${fh}px;background:${glas};border-radius:${Math.max(1, lt.rund * sk * bh / 540)}px;${lt.rahmen ? "border:1px solid rgba(255,255,255,.18)" : ""};display:flex;flex-direction:column;align-items:center;padding:3px 0;box-sizing:border-box">
+        <b style="font-size:${Math.max(4, 6.2 * sk)}px;color:${lt.faerben ? lt.farbe_lauter : lt.farbe_text}">54${lt.anzeige === "prozent" ? "%" : ""}</b>
+        <div style="flex:1;width:2px;margin:3px 0 2px;background:rgba(255,255,255,.15);display:flex;flex-direction:column-reverse"><div style="height:40%;background:linear-gradient(0deg,transparent,${lt.farbe})"></div><div style="height:14%;background:${lt.farbe_lauter}"></div></div></div></div>`
+      : `<div class="ltvor" title="Vorschau – so sitzt die Leiste auf dem Fernseher"><div class="ltfeld" style="left:${px}px;top:${py}px;width:${fb}px;height:${fh}px;background:${glas};border-radius:${Math.max(1, lt.rund * sk * bh / 540)}px;${lt.rahmen ? "border:1px solid rgba(255,255,255,.18)" : ""}">
         <div class="ltk" style="font-size:${Math.max(4, 6.2 * sk)}px;color:${lt.farbe_text}"><span>${lt.symbol ? "🔈" : ""} ${lt.titel ? esc((lt.name || "").toUpperCase()) : ""}</span><span>${lt.vonnach ? "<i>40</i> " : ""}${lt.differenz ? `<em style="color:${lt.farbe_lauter};border-color:${lt.farbe_lauter}">▲14</em> ` : ""}<b style="color:${lt.faerben ? lt.farbe_lauter : lt.farbe_text}">54</b>${lt.anzeige === "prozent" ? "%" : ""}</span></div>
         <div class="ltl"><div style="width:40%;background:linear-gradient(90deg,transparent,${lt.farbe})"></div><div style="width:14%;background:${lt.farbe_lauter}"></div></div></div></div>`;
     return `<details class="ltbox" ${lt.an ? "open" : ""}><summary><ha-icon icon="mdi:volume-high"></ha-icon><b>Lautstärke-Leiste</b><small>${lt.an && lt.quelle ? esc(nm(lt.quelle)) : "aus"}</small></summary>
@@ -8126,12 +8131,13 @@ const FunktionenTab = {
       <div class="ez"><span class="zt">Nur wenn an<small class="vtext">z. B. der Fernseher – sonst erscheint nichts</small></span><select ${T} data-fk="lt" data-lt="nur_wenn">${opt([...(F.media || []), ...(F.sensoren || [])], lt.nur_wenn, "– immer –")}</select></div>
       <div class="ez"><span class="zt">Name</span><span class="inl"><input ${T} data-fk="lt" data-lt="name" value="${esc(lt.name)}" maxlength="30" style="width:11em">${sw("titel", "zeigen")}</span></div>
       <div class="ez"><span class="zt">Zahl</span><select ${T} data-fk="lt" data-lt="anzeige"><option value="prozent" ${lt.anzeige === "prozent" ? "selected" : ""}>Prozent</option><option value="wert" ${lt.anzeige === "wert" ? "selected" : ""}>Wert der Quelle (z. B. 0–43)</option></select></div>
+      <div class="ez"><span class="zt">Ausrichtung<small class="vtext">senkrecht füllt von unten nach oben (Streamer-App ab 1.34)</small></span><select ${T} data-fk="lt" data-lt="ausrichtung"><option value="horizontal" ${!vt ? "selected" : ""}>Waagerecht</option><option value="vertikal" ${vt ? "selected" : ""}>Senkrecht</option></select></div>
       <div class="ltgrid">
         <div><div class="lttit">Lage</div><div class="ltlage">${LAGEN.map(([v, s]) => `<button class="${lt.lage === v ? "an" : ""}" ${T} data-a="fk_lt_lage" data-e="${v}" title="${v}">${s}</button>`).join("")}</div></div>
         <div>${vorschau}</div>
       </div>
       ${reg("rx", "Abstand seitlich", 0, 45, 0.5, " %")}${reg("ry", "Abstand oben/unten", 0, 45, 0.5, " %")}
-      ${reg("breite", "Breite", 12, 95, 1, " %")}${reg("skala", "Größe", 40, 250, 5, " %")}
+      ${reg("breite", vt ? "Länge" : "Breite", 12, 95, 1, " %")}${reg("skala", "Größe", 40, 250, 5, " %")}
       ${reg("deck", "Deckkraft", 0, 100, 1, " %")}${reg("rund", "Ecken", 0, 40, 1, "")}
       ${reg("sekunden", "Anzeigedauer", 0.5, 15, 0.5, " s")}
       <div class="lttit">Farben</div>
