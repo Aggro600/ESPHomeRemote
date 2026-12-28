@@ -59,7 +59,7 @@ esphome:
   friendly_name: ${friendly_name}
   project:   # Version: setzt tools/release.py, der Konfigurator vergleicht sie mit der Integration (Update-Hinweis)
     name: aggro600.esphomeremote
-    version: "2026.12.28.2"
+    version: "2026.12.28.3"
   # Bringt esp_pm.h fuer die Prozessor-Drosselung mit.
   includes:
     - <esp_flash.h>
@@ -3853,8 +3853,16 @@ script:
       - lambda: |-
           const bool ok = id(sdkarte)->is_mounted();
           char b[96];
-          if (ok) snprintf(b, sizeof(b), "Karte eingebunden: %.1f GB, %.1f GB frei",
-                           id(sdkarte)->card_size_bytes() / 1073741824.0, id(sdkarte)->free_bytes() / 1073741824.0);
+          // freier Platz kommt aus einer Hintergrund-Aufgabe (2026-12-28: volle FAT-Suche loeste den Watchdog aus)
+          const uint64_t frei = ok ? id(sdkarte)->free_bytes() : 0;
+          if (ok && id(sdkarte)->free_known())
+            snprintf(b, sizeof(b), "Karte eingebunden: %.1f GB, %.1f GB frei",
+                     id(sdkarte)->card_size_bytes() / 1073741824.0, frei / 1073741824.0);
+          else if (ok) {
+            snprintf(b, sizeof(b), "Karte eingebunden: %.1f GB, freier Platz wird ermittelt ...",
+                     id(sdkarte)->card_size_bytes() / 1073741824.0);
+            id(sdkarte)->on_free_ready([]() { id(sd_anzeige).execute(); });
+          }
           else    snprintf(b, sizeof(b), "Keine Karte eingebunden");
           lv_label_set_text(id(sd_stat_lbl), b);
           lv_obj_set_style_text_color(id(sd_stat_lbl), lv_color_hex(ok ? 0x22C55E : 0x8B94A3), LV_PART_MAIN);

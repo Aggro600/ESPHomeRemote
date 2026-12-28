@@ -286,11 +286,13 @@ void SdHttp::handleRequest(AsyncWebServerRequest *request) {
   // ---- GET /info ----
   if (ep == "info" && m == HTTP_GET) {
     char b[220];
+    const uint64_t fb = this->sd_->free_bytes();
+    const long long fr = this->sd_->free_known() ? (long long) fb : -1LL;
     snprintf(b, sizeof(b),
-             "{\"mounted\":%s,\"name\":\"%s\",\"type\":\"%s\",\"size\":%llu,\"free\":%llu}",
+             "{\"mounted\":%s,\"name\":\"%s\",\"type\":\"%s\",\"size\":%llu,\"free\":%lld}",
              this->sd_->is_mounted() ? "true" : "false", this->sd_->card_name().c_str(),
              this->sd_->card_type().c_str(), (unsigned long long) this->sd_->card_size_bytes(),
-             (unsigned long long) this->sd_->free_bytes());
+             fr);   // -1 = wird noch ermittelt (Hintergrund, 2026-12-28)
     request->send(200, "application/json", b);
     return;
   }

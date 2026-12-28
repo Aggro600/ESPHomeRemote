@@ -122,7 +122,7 @@ async def _port(hass: HomeAssistant) -> int:
     if p:
         return p
     if not supervisor(hass):
-        raise RuntimeError(_t("Kein Supervisor (Home Assistant Container oder Core): Bauen und Aufspielen aus dem Konfigurator "
+        raise RuntimeError(_t(hass, "Kein Supervisor (Home Assistant Container oder Core): Bauen und Aufspielen aus dem Konfigurator "
                               "brauchen Home Assistant OS oder Supervised mit dem ESPHome-Add-on. Die Gerätedateien liegen in "
                               f"{ESPHOME_DIR} – baue sie mit deinem eigenen ESPHome: esphome run <datei>.yaml"))
     d = await addon_info(hass)

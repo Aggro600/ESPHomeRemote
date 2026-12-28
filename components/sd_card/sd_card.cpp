@@ -4,6 +4,12 @@
 
 #include "esphome/core/log.h"
 #include "esphome/core/hal.h"
+#include "esphome/core/application.h"
+
+extern "C" {
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+}
 
 extern "C" {
 #include "esp_vfs_fat.h"
@@ -115,6 +121,15 @@ void SdCard::unmount() {
   this->write_close();
   if (!this->mounted_)
     return;
+  if (this->free_running_.load()) {   // laufende Platz-Ermittlung abwarten - die Karte darf ihr nicht wegbrechen
+    ESP_LOGI(TAG, "warte auf die Ermittlung des freien Platzes ...");
+    while (this->free_running_.load()) {
+      App.feed_wdt();
+      delay(10);
+    }
+  }
+  this->free_known_.store(false);
+  this->free_cache_.store(0);
   esp_vfs_fat_sdcard_unmount(this->mount_point_.c_str(), this->card_);
   this->card_ = nullptr;
   this->mounted_ = false;
@@ -127,16 +142,49 @@ void SdCard::unmount() {
   ESP_LOGI(TAG, "Karte ausgehaengt, stromlos");
 }
 
+// Hintergrund-Aufgabe: Prioritaet 0 wie die Idle-Tasks (teilen sich die Zeit, der Task-Watchdog bleibt ruhig;
+// sdspi wartet per Polling). Der Hauptloop greift waehrenddessen nicht auf FatFs zu, unmount() wartet auf das Ende.
+void SdCard::free_task_(void *arg) {
+  auto *self = static_cast<SdCard *>(arg);
+  FATFS *fs;
+  DWORD free_clusters = 0;
+  std::string drv = self->mount_point_ + "/";
+  const uint32_t t0 = millis();
+  if (f_getfree(drv.c_str(), &free_clusters, &fs) == FR_OK) {
+    self->free_cache_.store((uint64_t) free_clusters * fs->csize * 512ULL);
+    self->free_known_.store(true);
+    self->free_neu_.store(true);
+  }
+  ESP_LOGD(TAG, "freier Platz ermittelt in %u ms", (unsigned) (millis() - t0));
+  self->free_running_.store(false);
+  vTaskDelete(nullptr);
+}
+
 uint64_t SdCard::free_bytes() {
   if (!this->mounted_)
     return 0;
-  FATFS *fs;
-  DWORD free_clusters;
-  std::string drv = this->mount_point_ + "/";
-  if (f_getfree(drv.c_str(), &free_clusters, &fs) != FR_OK)
-    return 0;
-  uint64_t sect = (uint64_t) free_clusters * fs->csize;
-  return sect * 512ULL;
+  if (this->free_known_.load()) {
+    // FatFs kennt den Zaehler jetzt (nach Schreiben/Loeschen aktuell) - Abfrage ohne Kartenzugriff
+    FATFS *fs;
+    DWORD free_clusters;
+    std::string drv = this->mount_point_ + "/";
+    if (!this->free_running_.load() && f_getfree(drv.c_str(), &free_clusters, &fs) == FR_OK)
+      this->free_cache_.store((uint64_t) free_clusters * fs->csize * 512ULL);
+    return this->free_cache_.load();
+  }
+  bool erwartet = false;
+  if (this->free_running_.compare_exchange_strong(erwartet, true)) {
+    if (xTaskCreate(SdCard::free_task_, "sd_frei", 4096, this, tskIDLE_PRIORITY, nullptr) != pdPASS) {
+      this->free_running_.store(false);
+      ESP_LOGW(TAG, "Aufgabe fuer freien Platz nicht gestartet");
+    }
+  }
+  return 0;
+}
+
+void SdCard::loop() {
+  if (this->free_neu_.exchange(false) && this->free_cb_)
+    this->free_cb_();
 }
 
 std::string SdCard::full_(const std::string &path) const {

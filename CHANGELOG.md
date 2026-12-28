@@ -1,5 +1,19 @@
 # What's new · Was ist neu
 
+## 2026.12.28.3 (2026-12-28)
+
+- **SD card: no more restart after mounting.** If the card had no stored free-cluster count, the remote read the whole allocation table (several seconds on 32 GB) and was restarted by the watchdog. Free space is now worked out in the background; the SD page shows "being determined …" meanwhile, and `/sd/api/info` reports `free: -1`. Thanks for the detailed report!
+- Home Assistant Container/Core: the firmware area shows the proper message again (no Supervisor, build the firmware with your own ESPHome) instead of "t() missing 1 required positional argument".
+- Guide: new section "First setup in brief" – flashing remote and dock for the first time, including the way for Home Assistant Container/Core.
+
+<details><summary>Deutsch</summary>
+
+- **SD-Karte: kein Neustart mehr nach dem Einbinden.** Fehlte auf der Karte der gespeicherte Wert für den freien Platz, las die Remote die ganze Belegungstabelle (bei 32 GB mehrere Sekunden) und startete durch den Watchdog neu. Der freie Platz wird jetzt im Hintergrund ermittelt; die SD-Seite zeigt so lange „wird ermittelt …“. `/sd/api/info` meldet dann `free: -1`. Danke für die genaue Meldung!
+- Home Assistant Container/Core: Der Firmware-Bereich zeigt wieder die richtige Meldung (kein Supervisor, Firmware mit eigenem ESPHome bauen) statt „t() missing 1 required positional argument“.
+- Anleitung: neuer Abschnitt „Erste Einrichtung in Kürze“ – Remote und Dock zum ersten Mal aufspielen, inklusive Weg für Home Assistant Container/Core.
+
+</details>
+
 ## 2026.12.28.2 (2026-12-28)
 
 **New look for the progress bar in the camera picture (streamer app 1.34).** The bar below a camera picture, e.g. for a 3D printer ("how long left"), now matches the volume bar: glass panel glowing in the state colour (blue running, amber paused, green done), icon in a ring, percent as a pill, a light sweep along the bar and a pulsing tip. On the right it shows "done at 14:30", with a check mark when finished.

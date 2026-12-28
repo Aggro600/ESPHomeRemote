@@ -4,12 +4,50 @@
 
 Alles, was über den [Schnellstart](https://github.com/Aggro600/ESPHomeRemote/blob/master/README.de.md#schnellstart) hinausgeht. Zurück zur [Startseite](https://github.com/Aggro600/ESPHomeRemote/blob/master/README.de.md).
 
-**Inhalt:** [Dockingstation](#dockingstation-optional) · [Hardware-Test](#hardware-test-optional) · [Streamer-App](#streamer-app-optional) ·
+**Inhalt:** [Erste Einrichtung in Kürze](#erste-einrichtung-in-kürze) · [Dockingstation](#dockingstation-optional) · [Hardware-Test](#hardware-test-optional) · [Streamer-App](#streamer-app-optional) ·
 [Auf dem Fernseher](#auf-dem-fernseher-menü-kameras-soundbar) · [Showtime](#showtime-youtube-auf-der-remote) · [Updates](#updates) ·
 [Konfigurator](#der-konfigurator) · [Bedienung](#bedienung-in-kürze) · [Probleme lösen](#probleme-lösen) · [Häufige Fragen](#häufige-fragen) ·
 [Mehr Bilder](#mehr-bilder) · [Für Entwickler](#für-entwickler)
 
 ---
+
+## Erste Einrichtung in Kürze
+
+Remote und Dock zum ersten Mal aufspielen – nur die wichtigen Schritte. Ausführlich: [Schnellstart](https://github.com/Aggro600/ESPHomeRemote/blob/master/README.de.md#schnellstart).
+
+**Du brauchst:** Home Assistant **OS oder Supervised** mit dem Add-on **ESPHome Device Builder** und **HACS** (Container oder Core: [siehe unten](#home-assistant-container-oder-core)) · ein **USB-C-Datenkabel** · einen PC mit **Chrome oder Edge** · ein **2,4-GHz-WLAN**.
+
+**A · Einmal vorbereiten**
+1. **ESPHome:** *Einstellungen → Add-ons → Add-on Store → ESPHome Device Builder* → **Installieren** → **Starten**.
+2. **Integration:** in **HACS** nach **ESPHomeRemote** suchen → **Herunterladen** → Home Assistant **neu starten**.
+3. **Hinzufügen:** *Einstellungen → Geräte & Dienste → + Integration hinzufügen → ESPHomeRemote* → zweimal **Absenden**.
+   Den Haken **„Fehlende Zeilen in die ESPHome-Secrets eintragen“** anlassen – die Schlüssel werden erzeugt.
+4. **WLAN:** im ESPHome-Add-on oben rechts **Secrets** → `wifi_ssid` und `wifi_password` eintragen → **Speichern**.
+
+**B · Remote und Dock** (Seitenleiste **Fernbedienung → Firmware**)
+1. **+ Neue Fernbedienung** → Name → **Anlegen und Firmware bauen** (beim ersten Mal ca. 10 Minuten).
+2. **Weiter zum Flashen** → Remote per USB an den PC → **Verbinden & flashen** → Port wählen (meist „USB JTAG/serial debug unit“).
+   Oder die Remote in den Home-Assistant-Server stecken → **Über den Server flashen**.
+3. *Einstellungen → Geräte & Dienste*: das neue Gerät **Hinzufügen**. Dann beim Gerät **Konfigurieren** →
+   **„Dem Gerät erlauben, Home-Assistant-Aktionen auszuführen“** einschalten – sonst schalten die Tasten nichts.
+4. **Dock (optional):** **+ Neues Dock** → Name und Chip → per USB flashen → einbinden wie die Remote.
+5. **Los geht's:** an der Remote *Menü → Einstellungen → Bluetooth → Neu koppeln* und am Fernseher **ESPHomeRemote** wählen;
+   im Konfigurator unter **Tasten** belegen → **Speichern**.
+
+**Stolpersteine:** kein Gerät in der USB-Liste → anderes Kabel (Datenkabel!) und anderen Anschluss · kein USB-Knopf → Home Assistant über **https** öffnen ·
+Remote kommt nicht ins WLAN → 2,4 GHz? Name und Passwort in den Secrets? · Bild wie ein Negativ → **Rot + Blau 5 s halten**.
+
+### Home Assistant Container oder Core
+Ohne Supervisor gibt es kein ESPHome-Add-on – der Konfigurator kann dann nicht selbst bauen. Schritte A2–A3 gehen genauso;
+gebaut wird mit einem eigenen ESPHome (**2026.11 oder neuer**), das den Ordner `esphome` deiner HA-Konfiguration nutzt (dort legt der Konfigurator die Gerätedateien und `secrets.yaml` an):
+```
+docker run -d --name esphome --restart unless-stopped --net=host -e TZ=Europe/Berlin \
+  -v /PFAD/ZU/HA-CONFIG/esphome:/config ghcr.io/esphome/esphome:stable
+```
+1. In `secrets.yaml` `wifi_ssid` und `wifi_password` eintragen, falls sie fehlen.
+2. Im Konfigurator **+ Neue Fernbedienung** anlegen (legt die Datei an), dann `http://<server>:6052` öffnen →
+   Gerät → **⋮ → Installieren → Manual download** (*Factory*) → Datei in Chrome/Edge auf **[web.esphome.io](https://web.esphome.io)** aufspielen.
+3. Weiter wie B3. Updates danach im ESPHome-Dashboard: *Installieren → Wirelessly*.
 
 ## Dockingstation (optional)
 Im Konfigurator: **Werkstatt → Neues Dock** legt die Gerätedatei an und spielt sie per USB auf – der Chip wird

@@ -4,12 +4,50 @@
 
 Everything beyond the [quick start](https://github.com/Aggro600/ESPHomeRemote/blob/master/README.md#quick-start). Back to the [home page](https://github.com/Aggro600/ESPHomeRemote/blob/master/README.md).
 
-**Contents:** [Docking station](#docking-station-optional) · [Hardware test](#hardware-test-optional) · [Streamer app](#streamer-app-optional) ·
+**Contents:** [First setup in brief](#first-setup-in-brief) · [Docking station](#docking-station-optional) · [Hardware test](#hardware-test-optional) · [Streamer app](#streamer-app-optional) ·
 [On the TV](#on-the-tv-menu-cameras-soundbar) · [Showtime](#showtime-youtube-on-the-remote) · [Updates](#updates) ·
 [Configurator](#the-configurator) · [Operation](#operation-in-brief) · [Troubleshooting](#troubleshooting) · [FAQ](#faq) ·
 [More pictures](#more-pictures) · [For developers](#for-developers)
 
 ---
+
+## First setup in brief
+
+Flashing the remote and dock for the first time – just the important steps. In detail: [quick start](https://github.com/Aggro600/ESPHomeRemote/blob/master/README.md#quick-start).
+
+**You need:** Home Assistant **OS or Supervised** with the **ESPHome Device Builder** add-on and **HACS** (Container or Core: [see below](#home-assistant-container-or-core)) · a **USB-C data cable** · a PC with **Chrome or Edge** · a **2.4 GHz Wi-Fi**.
+
+**A · Prepare once**
+1. **ESPHome:** *Settings → Add-ons → Add-on Store → ESPHome Device Builder* → **Install** → **Start**.
+2. **Integration:** search **ESPHomeRemote** in **HACS** → **Download** → **restart** Home Assistant.
+3. **Add it:** *Settings → Devices & services → + Add integration → ESPHomeRemote* → **Submit** twice.
+   Keep the box **"Add missing lines to the ESPHome secrets"** ticked – the keys are generated for you.
+4. **Wi-Fi:** in the ESPHome add-on, **Secrets** (top right) → add `wifi_ssid` and `wifi_password` → **Save**.
+
+**B · Remote and dock** (sidebar **Remote → Firmware**)
+1. **+ New remote** → name → **Create and build firmware** (about 10 minutes the first time).
+2. **Continue to flashing** → plug the remote into the PC via USB → **Connect & flash** → pick the port (usually "USB JTAG/serial debug unit").
+   Or plug the remote into the Home Assistant server → **Flash via the server**.
+3. *Settings → Devices & services*: **Add** the new device. Then on the device **Configure** →
+   turn on **"Allow the device to perform Home Assistant actions"** – otherwise the keys do nothing.
+4. **Dock (optional):** **+ New dock** → name and chip → flash via USB → add it like the remote.
+5. **Go:** on the remote *Menu → Settings → Bluetooth → Pair new* and pick **ESPHomeRemote** on the TV;
+   assign keys in the configurator under **Keys** → **Save**.
+
+**Pitfalls:** no device in the USB list → other cable (data cable!) and other port · no USB button → open Home Assistant via **https** ·
+remote does not join Wi-Fi → 2.4 GHz? name and password in the secrets? · picture looks like a negative → **hold Red + Blue for 5 s**.
+
+### Home Assistant Container or Core
+Without a Supervisor there is no ESPHome add-on, so the configurator cannot build by itself. Steps A2–A3 are the same;
+you build with your own ESPHome (**2026.11 or newer**) using the `esphome` folder of your HA configuration (the configurator puts the device files and `secrets.yaml` there):
+```
+docker run -d --name esphome --restart unless-stopped --net=host -e TZ=Europe/Berlin \
+  -v /PATH/TO/HA-CONFIG/esphome:/config ghcr.io/esphome/esphome:stable
+```
+1. Add `wifi_ssid` and `wifi_password` to `secrets.yaml` if missing.
+2. Create **+ New remote** in the configurator (creates the file), then open `http://<server>:6052` →
+   device → **⋮ → Install → Manual download** (*Factory*) → flash the file in Chrome/Edge on **[web.esphome.io](https://web.esphome.io)**.
+3. Continue with B3. Later updates from the ESPHome dashboard: *Install → Wirelessly*.
 
 ## Docking station (optional)
 In the configurator: **Workshop → New dock** creates the device file and flashes it over USB – the chip is detected

@@ -21,6 +21,8 @@
 #include "esphome/core/component.h"
 #include "esphome/core/defines.h"
 #include "esphome/core/gpio.h"
+#include <atomic>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -64,7 +66,13 @@ class SdCard : public Component {
 
   // Karteninfo (nur gueltig wenn gemountet)
   uint64_t card_size_bytes() const { return card_size_; }
-  uint64_t free_bytes();
+  // Freier Platz (2026-12-28, GitHub-Meldung: Watchdog-Neustart nach "Karte gemountet"): ohne gueltigen
+  // FSInfo-Zaehler liest FatFs die ganze FAT (32 GB ~ 7600 Sektoren, mehrere Sekunden). Das passiert jetzt
+  // einmal in einer Hintergrund-Aufgabe; free_bytes() blockiert nie. Danach kennt FatFs den Wert selbst.
+  uint64_t free_bytes();                       // 0, solange noch nicht ermittelt (startet die Ermittlung)
+  bool free_known() const { return free_known_.load(); }
+  void on_free_ready(std::function<void()> &&f) { free_cb_ = std::move(f); }   // einmalig, im Hauptloop
+  void loop() override;
   std::string card_name() const { return card_name_; }
   std::string card_type() const { return card_type_; }
 
@@ -105,6 +113,10 @@ class SdCard : public Component {
   sdmmc_card_t *card_{nullptr};
   uint64_t card_size_{0};
   std::string card_name_, card_type_;
+  std::atomic<bool> free_known_{false}, free_running_{false}, free_neu_{false};
+  std::atomic<uint64_t> free_cache_{0};
+  std::function<void()> free_cb_;
+  static void free_task_(void *arg);
 
 #if defined(USE_NETWORK) && !defined(USE_ZEPHYR)
   SdHttp *http_handler_{nullptr};
