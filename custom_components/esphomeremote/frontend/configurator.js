@@ -8069,6 +8069,7 @@ const FunktionenTab = {
         ${k.weg === "hatv" ? "" : ez("X zum Schließen", `<label class="sw"><input type="checkbox" data-tv="${esc(tid)}" data-fk="schliessen" ${k.schliessen !== false ? "checked" : ""}></label>`, "Nur auf Geräten mit Touchscreen (Tablet, Handy): ein X oben rechts im Kamerafenster. Fernseher zeigen es nie.")}
         ${k.weg === "hatv" ? "" : ez("Lage merken", `<label class="sw"><input type="checkbox" data-tv="${esc(tid)}" data-fk="merken" ${k.merken !== false ? "checked" : ""}></label>`, "Nur auf Touch-Geräten: Das Kamerafenster lässt sich mit dem Finger verschieben (rastet in der Ecke ein), mit zwei Fingern größer/kleiner ziehen und per Doppeltippen auf fast Vollbild schalten; über den Rand wischen schließt es. Ist das an, erscheint das nächste Popup dort und in der Größe, wo du es zuletzt hingeschoben hast.")}
         <div class="fkams">${kamListe(tid, k) || '<div class="none">Keine Kameras in Home Assistant.</div>'}</div>
+        ${k.weg === "hatv" ? "" : this._ltHtml(tid, F)}
         ${k.notify || k.weg !== "hatv" ? `<div class="inl" style="margin-top:8px"><button class="btn small" data-tv="${esc(tid)}" data-a="fk_kam" data-e="aus"><ha-icon icon="mdi:television-off"></ha-icon>Kamera ausblenden</button></div>` : ""}</div>`; };
     const tvKarten = [["", c.kamera_tv], ...(c.kamera_tvs || []).map((x) => [x.id, x])].map(([tid, k]) => tvKarte(tid, k)).join("");
     return `<div class="einst fkt">
@@ -8094,6 +8095,54 @@ const FunktionenTab = {
         ${ez("Dock-Wache", `<label class="sw"><input type="checkbox" data-fk="dock_wache" ${c.dock_wache ? "checked" : ""}></label>`, "Meldung in Home Assistant, wenn ein Dock 30 s nicht erreichbar ist oder sein Speicher knapp wird.")}
         ${c.dock_wache ? ez("Speicher knapp unter", `<input type="number" min="1" max="40" data-fk="dock_block_kb" value="${c.dock_block_kb}" style="width:5em"> kB`, "Größter freier Block im Dock") : ""}</div>
       </div></div>`;
+  },
+  // Lautstaerke-Leiste je Fernseher (2026-12-27, Streamer-App 1.32, tv_lautstaerke.py): Quelle, Bedingung, Aussehen, Lage
+  _ltHtml(tid, F) {
+    const lt = (F.lautstaerke || {})[tid];
+    if (!lt) return "";
+    const H = this._hass.states, T = `data-tv="${esc(tid)}"`;
+    const nm = (e) => H[e]?.attributes.friendly_name || e;
+    const opt = (liste, wert, leer) => `<option value="">${esc(leer)}</option>${[...liste, ...(wert && !liste.some((x) => x.id === wert) ? [{ id: wert, name: wert + " (nicht gefunden)" }] : [])].map((x) => `<option value="${esc(x.id)}" ${x.id === wert ? "selected" : ""}>${esc(x.name)}</option>`).join("")}`;
+    const sw = (k, titel, hilfe = "") => `<label class="ltsw" title="${esc(hilfe)}"><input type="checkbox" ${T} data-fk="lt" data-lt="${k}" ${lt[k] ? "checked" : ""}><span>${titel}</span></label>`;
+    const reg = (k, titel, min, max, step, einheit) => `<label class="ltreg"><span>${titel}</span><input type="range" ${T} data-fk="lt" data-lt="${k}" min="${min}" max="${max}" step="${step}" value="${lt[k]}"><b>${String(lt[k]).replace(".", ",")}${einheit}</b></label>`;
+    const fa = (k, titel) => `<label class="farbe"><input type="color" ${T} data-fk="lt" data-lt="${k}" value="${esc(lt[k])}"><span>${titel}</span></label>`;
+    const LAGEN = [["top-left", "↖"], ["top-center", "↑"], ["top-right", "↗"], ["center-left", "←"], ["center", "•"], ["center-right", "→"], ["bottom-left", "↙"], ["bottom-center", "↓"], ["bottom-right", "↘"]];
+    // Vorschau: kleiner Bildschirm mit dem Feld an seiner Stelle (gleiche Masse wie in der App: 72 dp hoch bei 1080p/2x)
+    const [lv, lh] = lt.lage === "center" ? ["center", "center"] : lt.lage.split("-");
+    const sk = lt.skala / 100, bw = 240, bh = 135, fb = bw * lt.breite / 100, fh = bh * (72 * sk) / 540;
+    const px = lh === "left" ? bw * lt.rx / 100 : lh === "right" ? bw - fb - bw * lt.rx / 100 : (bw - fb) / 2 + bw * lt.rx / 100;
+    const py = lv === "top" ? bh * lt.ry / 100 : lv === "bottom" ? bh - fh - bh * lt.ry / 100 : (bh - fh) / 2 + bh * lt.ry / 100;
+    const glas = `rgba(14,16,22,${(lt.deck / 100).toFixed(2)})`;
+    const vorschau = `<div class="ltvor" title="Vorschau – so sitzt die Leiste auf dem Fernseher"><div class="ltfeld" style="left:${px}px;top:${py}px;width:${fb}px;height:${fh}px;background:${glas};border-radius:${Math.max(1, lt.rund * sk * bh / 540)}px;${lt.rahmen ? "border:1px solid rgba(255,255,255,.18)" : ""}">
+        <div class="ltk" style="font-size:${Math.max(4, 6.2 * sk)}px;color:${lt.farbe_text}"><span>${lt.symbol ? "🔈" : ""} ${lt.titel ? esc((lt.name || "").toUpperCase()) : ""}</span><span>${lt.vonnach ? "<i>40</i> " : ""}${lt.differenz ? `<em style="color:${lt.farbe_lauter};border-color:${lt.farbe_lauter}">▲14</em> ` : ""}<b style="color:${lt.faerben ? lt.farbe_lauter : lt.farbe_text}">54</b>${lt.anzeige === "prozent" ? "%" : ""}</span></div>
+        <div class="ltl"><div style="width:40%;background:linear-gradient(90deg,transparent,${lt.farbe})"></div><div style="width:14%;background:${lt.farbe_lauter}"></div></div></div></div>`;
+    return `<details class="ltbox" ${lt.an ? "open" : ""}><summary><ha-icon icon="mdi:volume-high"></ha-icon><b>Lautstärke-Leiste</b><small>${lt.an && lt.quelle ? esc(nm(lt.quelle)) : "aus"}</small></summary>
+      <div class="eintro">Zeigt beim Ändern der Lautstärke eine Leiste auf diesem Fernseher – wie im Spiel: das geänderte Stück leuchtet (lauter/leiser in eigener Farbe), rechts „alt ▲ Differenz neu“. Streamer-App ab 1.32. Probe/eigene Automationen: <code>esphomeremote.tv_volume</code> mit <code>value:</code> und <code>from:</code>.</div>
+      <div class="ez"><span class="zt">An</span><label class="sw"><input type="checkbox" ${T} data-fk="lt" data-lt="an" ${lt.an ? "checked" : ""}></label></div>
+      <div class="ez"><span class="zt">Lautstärke von<small class="vtext">number/input_number (z. B. Lautsprecher-Lautstärke) oder ein Media-Player</small></span><select ${T} data-fk="lt" data-lt="quelle">${(() => { const Q = F.lt_quellen || [], pass = (x) => /volum|lautst|laut/i.test(x.id + " " + x.name) || x.id.startsWith("media_player.");
+          const og = (l) => l.map((x) => `<option value="${esc(x.id)}" ${x.id === lt.quelle ? "selected" : ""}>${esc(x.name)}</option>`).join("");
+          return `<option value="">– wählen –</option>${lt.quelle && !Q.some((x) => x.id === lt.quelle) ? `<option value="${esc(lt.quelle)}" selected>${esc(lt.quelle)} (nicht gefunden)</option>` : ""}<optgroup label="Lautstärke">${og(Q.filter(pass))}</optgroup><optgroup label="Andere">${og(Q.filter((x) => !pass(x)))}</optgroup>`; })()}</select></div>
+      <div class="ez"><span class="zt">Stumm von<small class="vtext">Media-Player mit Stumm-Schalter – leer: die Quelle, wenn sie ein Media-Player ist</small></span><select ${T} data-fk="lt" data-lt="stumm">${opt(F.media || [], lt.stumm, "– keiner –")}</select></div>
+      <div class="ez"><span class="zt">Nur wenn an<small class="vtext">z. B. der Fernseher – sonst erscheint nichts</small></span><select ${T} data-fk="lt" data-lt="nur_wenn">${opt([...(F.media || []), ...(F.sensoren || [])], lt.nur_wenn, "– immer –")}</select></div>
+      <div class="ez"><span class="zt">Name</span><span class="inl"><input ${T} data-fk="lt" data-lt="name" value="${esc(lt.name)}" maxlength="30" style="width:11em">${sw("titel", "zeigen")}</span></div>
+      <div class="ez"><span class="zt">Zahl</span><select ${T} data-fk="lt" data-lt="anzeige"><option value="prozent" ${lt.anzeige === "prozent" ? "selected" : ""}>Prozent</option><option value="wert" ${lt.anzeige === "wert" ? "selected" : ""}>Wert der Quelle (z. B. 0–43)</option></select></div>
+      <div class="ltgrid">
+        <div><div class="lttit">Lage</div><div class="ltlage">${LAGEN.map(([v, s]) => `<button class="${lt.lage === v ? "an" : ""}" ${T} data-a="fk_lt_lage" data-e="${v}" title="${v}">${s}</button>`).join("")}</div></div>
+        <div>${vorschau}</div>
+      </div>
+      ${reg("rx", "Abstand seitlich", 0, 45, 0.5, " %")}${reg("ry", "Abstand oben/unten", 0, 45, 0.5, " %")}
+      ${reg("breite", "Breite", 12, 95, 1, " %")}${reg("skala", "Größe", 40, 250, 5, " %")}
+      ${reg("deck", "Deckkraft", 0, 100, 1, " %")}${reg("rund", "Ecken", 0, 40, 1, "")}
+      ${reg("sekunden", "Anzeigedauer", 0.5, 15, 0.5, " s")}
+      <div class="lttit">Farben</div>
+      <div class="lsfarben">${fa("farbe", "Leiste")}${fa("farbe_lauter", "Lauter")}${fa("farbe_leiser", "Leiser")}${fa("farbe_text", "Schrift")}</div>
+      <div class="lttit">Effekt</div>
+      <div class="ltsws">${sw("effekt", "Lebensleisten-Effekt", "Das geänderte Stück leuchtet, bleibt kurz stehen und läuft nach")}${sw("zaehlen", "Zahl zählt", "Die große Zahl zählt zum neuen Wert")}${sw("faerben", "Zahl einfärben", "Die große Zahl ist während der Änderung grün/rot")}</div>
+      ${lt.effekt ? `${reg("stehen", "Stück bleibt stehen", 0, 2000, 50, " ms")}${reg("nachlauf", "Nachlaufen", 50, 2000, 10, " ms")}` : ""}
+      <div class="lttit">Anzeigen</div>
+      <div class="ltsws">${sw("symbol", "Lautsprecher-Symbol")}${sw("vonnach", "alter Wert")}${sw("differenz", "Differenz-Kapsel")}${sw("marke", "Strich am alten Wert")}${sw("striche", "10-%-Striche")}${sw("rahmen", "Rahmen")}</div>
+      <div class="inl" style="margin-top:8px"><button class="btn small" ${T} data-a="fk_lt_test" data-e="35,55"><ha-icon icon="mdi:volume-plus"></ha-icon>Probe lauter</button><button class="btn small" ${T} data-a="fk_lt_test" data-e="55,35"><ha-icon icon="mdi:volume-minus"></ha-icon>Probe leiser</button><button class="btn small" ${T} data-a="fk_lt_test" data-e="40,40,1"><ha-icon icon="mdi:volume-off"></ha-icon>Stumm</button></div>
+    </details>`;
   },
   // Durchsage (2026-11-06, sprache.py): Taste halten, sprechen - HA spielt es auf einem Lautsprecher
   _durchsageHtml(F) {
@@ -8122,6 +8171,10 @@ const FunktionenTab = {
     const f = t.dataset.fk, c = this.s.fkt?.cfg;
     if (!f || !c) return false;
     if (["tv", "streamer", "cec"].includes(f)) await this._fktSetzen({ tv_eingang: { [f]: t.value } });
+    else if (f === "lt") {   // Lautstaerke-Leiste (2026-12-27)
+      const k = t.dataset.lt, v = t.type === "checkbox" ? t.checked : t.type === "range" ? Number(t.value) : t.value;
+      await this._fktSetzen({ kamera_tv: { tv: t.dataset.tv || "", lautstaerke: { [k]: v } } });
+    }
     // Kamera auf dem Fernseher: tv = Kennung des Fernsehers ("" = der erste)
     else if (t.dataset.tv != null && ["notify", "go2rtc", "position", "groesse", "weg", "quelle", "kstreamer", "sekunden", "titel", "titel_lage", "schliessen", "merken", "tvname", "kam_an", "kam_name", "kam_src", "kam_leiste", "kam_leiste_lage", "kam_leiste_wert", "kam_leiste_wert_wann"].includes(f)) {
       const tv = t.dataset.tv, k = tv ? (c.kamera_tvs || []).find((x) => x.id === tv) : c.kamera_tv;
@@ -8180,6 +8233,12 @@ const FunktionenTab = {
     } else if (a === "fk_kam") {
       const tv = t.dataset.tv || "";
       await this._hass.callService("esphomeremote", "camera_tv", { camera: t.dataset.e, ...(tv ? { tv } : {}) }).catch((e) => { this.s.msg = { err: true, text: e.message }; });
+    } else if (a === "fk_lt_lage") {
+      await this._fktSetzen({ kamera_tv: { tv: t.dataset.tv || "", lautstaerke: { lage: t.dataset.e } } });
+    } else if (a === "fk_lt_test") {
+      const [w, v, m] = t.dataset.e.split(",").map(Number), tv = t.dataset.tv || "";
+      await this._hass.callService("esphomeremote", "tv_volume", { value: w, from: v, ...(m ? { muted: true } : {}), ...(tv ? { tv } : {}) })
+        .then(() => { this.s.msg = { text: "Probe an den Fernseher geschickt." }; }).catch((e) => { this.s.msg = { err: true, text: e.message }; });
     } else if (a === "fk_tv_neu") {
       const name = (prompt("Name des Fernsehers (z. B. Hisense, Schlafzimmer):", "") || "").trim();
       if (name) await this._fktSetzen({ kamera_tv_neu: name });

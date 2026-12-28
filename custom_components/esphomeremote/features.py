@@ -47,7 +47,8 @@ TITEL_LAGEN = ("top-right", "top-center", "top-left", "bottom-left", "bottom-cen
 STANDARD = {
     "tv_eingang": {"tv": "", "streamer": "", "cec": "", "erkennung": ""},   # erkennung: nur noch fuer die Umstellung
     "kamera_tv": {"weg": "app", "streamer": "", "sekunden": 0, "titel": True, "titel_lage": "top-right", "schliessen": True, "merken": True, "name": "", "quelle": "voll",
-                  "notify": "", "go2rtc": "", "position": "top-right", "groesse": "Mittel", "kameras": {}},
+                  "notify": "", "go2rtc": "", "position": "top-right", "groesse": "Mittel", "kameras": {},
+                  "lautstaerke": {}},   # Lautstaerke-Leiste (2026-12-27, tv_lautstaerke.py)
     # weitere Fernseher (2026-11-05, Nutzer: "mehrere Geraete anlegen, Google Streamer, Magenta Stick ... den Namen
     # frei vergeben ... beide installieren und deinstallieren ... und die Kameras auswaehlen"). Gleicher Aufbau wie
     # kamera_tv plus "id"; kamera_tv bleibt der erste Fernseher (Entitaeten ohne Endung, Dienste ohne "tv").
@@ -80,6 +81,8 @@ class Funktionen:
         self._gesetzt: set[str] = set()  # Kamera-Entitaeten, die gerade gesetzt sind
         self._dock_off: dict[str, float] = {}
         self._knapp: set[str] = set()
+        from .tv_lautstaerke import TvLautstaerke
+        self.lt = TvLautstaerke(hass, self)
 
     @property
     def cfg(self) -> dict:
@@ -98,7 +101,7 @@ class Funktionen:
         h = self.hass
         for name, f in (("camera_tv", self._dienst_kamera), ("camera_size", self._dienst_groesse),
                         ("camera_position", self._dienst_position), ("camera_target", self._dienst_ziel),
-                        ("restart", self._dienst_neustart), ("tv_notice", self._dienst_hinweis)):
+                        ("restart", self._dienst_neustart), ("tv_notice", self._dienst_hinweis), ("tv_volume", self._dienst_lautstaerke)):
             h.services.async_register(DOMAIN, name, f, schema=schema_with_aliases(name))
         for e in E_ALT:
             h.states.async_remove(e)
@@ -119,6 +122,7 @@ class Funktionen:
             self._abos.append(async_track_state_change_event(self.hass, ids, self._quelle_geaendert))
         self._eingang_setzen()
         self._kamera_zustand()
+        self.lt.abonnieren()
 
     async def setzen(self, neu: dict) -> dict:
         c = self.cfg
@@ -131,6 +135,17 @@ class Funktionen:
             ziel = self._tv_cfg(str(k2.get("tv") or ""))   # "tv": welcher Fernseher (leer = erster)
             if ziel is not None:
                 self._kamera_setzen(ziel, k2)
+        # Sicherung (2026-12-27): weitere Fernseher mit allen Einstellungen zurueckholen
+        if isinstance(neu.get("kamera_tvs"), list):
+            for t2 in neu["kamera_tvs"]:
+                if not isinstance(t2, dict) or not t2.get("id"):
+                    continue
+                ziel = next((t for t in c["kamera_tvs"] if t["id"] == t2["id"]), None)
+                if ziel is None:
+                    ziel = {**{k: (v if not isinstance(v, (dict, list)) else type(v)()) for k, v in STANDARD["kamera_tv"].items()},
+                            "id": str(t2["id"])[:24], "name": str(t2.get("name") or t2["id"])[:40]}
+                    c["kamera_tvs"].append(ziel)
+                self._kamera_setzen(ziel, t2)
         if neu.get("kamera_tv_neu"):   # weiterer Fernseher, Name frei
             name = str(neu["kamera_tv_neu"]).strip()[:40] or "Fernseher"
             from homeassistant.util import slugify
@@ -159,6 +174,7 @@ class Funktionen:
         return self.stand()
 
     def stand(self) -> dict:
+        from .tv_lautstaerke import normal as lt_normal
         st = self.hass.states
         liste = lambda dom: sorted(({"id": s.entity_id, "name": s.attributes.get("friendly_name") or s.entity_id}
                                     for s in st.async_all(dom)), key=lambda x: x["name"].lower())
@@ -169,7 +185,13 @@ class Funktionen:
                 "tv_quelle": self._tv_text(),
                 "streamer": [{"id": s["id"], "name": s["name"], "typ": s.get("typ") or "google"}
                              for s in (self.kd.data.get("streamer") or []) if s.get("adb")],
-                "tv_entitaeten": {tid: {"kamera": self._e(E_KAMERA, tid), "groesse": self._e(E_GROESSE, tid)} for tid, _ in self._tvs()}}
+                "tv_entitaeten": {tid: {"kamera": self._e(E_KAMERA, tid), "groesse": self._e(E_GROESSE, tid)} for tid, _ in self._tvs()},
+                # Lautstaerke-Leiste (2026-12-27): vollstaendige Einstellungen je TV + moegliche Quellen
+                "lautstaerke": {tid: lt_normal(k.get("lautstaerke")) for tid, k in self._tvs()},
+                "lt_quellen": sorted(({"id": s.entity_id, "name": s.attributes.get("friendly_name") or s.entity_id}
+                                      for s in st.async_all(("number", "input_number", "media_player"))
+                                      if not s.entity_id.startswith("media_player.") or "volume_level" in s.attributes
+                                      or s.state in ("off", "unavailable")), key=lambda x: x["name"].lower())}
 
     # ------------------------------------------------------------------ TV-Eingang
     def _tv_text(self) -> str:
@@ -349,6 +371,9 @@ class Funktionen:
             k["sekunden"] = max(0, min(3600, int(k2["sekunden"] or 0)))
         if "titel" in k2:
             k["titel"] = bool(k2["titel"])
+        if isinstance(k2.get("lautstaerke"), dict):   # Lautstaerke-Leiste (2026-12-27)
+            from .tv_lautstaerke import setzen as lt_setzen
+            k["lautstaerke"] = lt_setzen(k.get("lautstaerke"), k2["lautstaerke"])
         if k2.get("titel_lage") in TITEL_LAGEN:   # Lage des Namens im Bild (2026-12-07, App 1.24)
             k["titel_lage"] = k2["titel_lage"]
         if "schliessen" in k2:   # X am Overlay auf Touch-Geraeten (App 1.20)
@@ -500,6 +525,22 @@ class Funktionen:
                 _LOGGER.warning("Hinweis auf dem TV: '%s' hat keinen Streamer mit der App", k.get("name"))
                 continue
             await st.adb(f"am broadcast -a de.esphomeremote.streamer.HINWEIS -p de.esphomeremote.streamer --es daten {b64}")
+
+    async def _dienst_lautstaerke(self, call) -> None:
+        """Lautstaerke-Leiste zeigen (Probe im Konfigurator oder aus eigenen Automationen): value/from in Prozent."""
+        from homeassistant.exceptions import ServiceValidationError
+        t = self._tv(str(call.data.get("tv") or ""))
+        if t is None:
+            raise ServiceValidationError(_t(self.hass, "Kein Fernseher") + f" '{call.data.get('tv')}'")
+        try:
+            wert = float(call.data.get("value", 50))
+            von = call.data.get("from")
+            von = float(von) if von not in (None, "") else None
+        except (TypeError, ValueError) as err:
+            raise ServiceValidationError(str(err)) from err
+        fehler = await self.lt.test(t[0], t[1], wert, von, bool(call.data.get("muted")))
+        if fehler:
+            raise ServiceValidationError("Lautstärke-Leiste: " + fehler)
 
     def _kamera_name(self, k: dict, e: str) -> str:
         v = k["kameras"].get(e) or {}

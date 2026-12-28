@@ -1,5 +1,15 @@
 # What's new · Was ist neu
 
+## 2026.12.28.1 (2026-12-28)
+
+**Volume bar on the TV (streamer app 1.32).** When a volume changes (e.g. speakers, AV receiver or a media player), the streamer shows a TV-style bar: from where to where it was set, the lost piece drains red (quieter), the new piece fills green (louder), plus the difference as a coloured pill and the number in the direction colour. Set it up under Functions › TV card › "Volume bar": source, mute entity, "only when" (e.g. TV on), position (9 spots + margins), width, size, opacity, rounding, duration, colours, effect and every element on its own. New service `esphomeremote.tv_volume` (value, from, muted, tv). The bar reaches the app within a few milliseconds over a direct, key-protected connection.
+
+<details><summary>Deutsch</summary>
+
+**Lautstärke-Leiste auf dem Fernseher (Streamer-App 1.32).** Ändert sich die Lautstärke (z. B. Lautsprecher, AV-Receiver oder ein Media-Player), zeigt der Streamer eine Leiste wie bei einem Fernseher: von wo nach wo gestellt wurde, das verlorene Stück läuft rot leer (leiser), das neue Stück füllt grün nach (lauter), dazu die Differenz als farbige Pille und die Zahl in der Richtungsfarbe. Einstellbar unter Funktionen › Fernseher-Karte › „Lautstärke-Leiste“: Quelle, Stumm-Entität, „nur wenn“ (z. B. Fernseher an), Lage (9 Positionen + Abstände), Breite, Größe, Deckkraft, Rundung, Dauer, Farben, Effekt und jedes Element einzeln. Neuer Dienst `esphomeremote.tv_volume` (value, from, muted, tv). Die Leiste kommt über eine direkte, geschützte Verbindung zur App in wenigen Millisekunden an.
+
+</details>
+
 ## 2026.12.27.1 (2026-12-27)
 
 - Configurator: on pages with a fixed layout, the list below the preview now stays in order (top left to bottom right) after moving or resizing tiles, so the focus order on the remote follows the position again.

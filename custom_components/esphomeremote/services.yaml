@@ -427,3 +427,38 @@ tv_notice:
       selector:
         select:
           options: [top-right, top, top-left]
+
+tv_volume:
+  name: TV volume bar
+  description: Shows the volume bar on the TV (Streamer app 1.32+) with the look set in the Configurator (Functions › TV card › Volume bar). Normally it appears by itself when the volume source changes.
+  fields:
+    tv:
+      name: TV
+      description: TV name from the Configurator. Empty = the first, "target" = the selected camera target.
+      required: false
+      example: Wohnzimmer
+      selector:
+        text:
+    value:
+      name: Value
+      description: New volume in percent.
+      required: true
+      example: 45
+      selector:
+        number:
+          min: 0
+          max: 100
+    from:
+      name: From
+      description: Previous volume in percent (shows the change).
+      required: false
+      example: 30
+      selector:
+        number:
+          min: 0
+          max: 100
+    muted:
+      name: Muted
+      required: false
+      selector:
+        boolean:

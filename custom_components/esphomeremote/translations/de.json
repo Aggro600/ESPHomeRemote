@@ -336,6 +336,28 @@
           "description": "Oben rechts, oben mittig oder oben links."
         }
       }
+    },
+    "tv_volume": {
+      "name": "Lautstärke-Leiste auf dem Fernseher",
+      "description": "Zeigt die Lautstärke-Leiste auf dem Fernseher (Streamer-App ab 1.32) im Aussehen aus dem Konfigurator (Funktionen › Fernseher › Lautstärke-Leiste). Normalerweise erscheint sie von selbst, wenn sich die Lautstärke-Quelle ändert.",
+      "fields": {
+        "tv": {
+          "name": "Fernseher",
+          "description": "Name aus dem Konfigurator. Leer = der erste, \"target\" = das gewählte Kamera-Ziel."
+        },
+        "value": {
+          "name": "Wert",
+          "description": "Neue Lautstärke in Prozent."
+        },
+        "from": {
+          "name": "Von",
+          "description": "Vorherige Lautstärke in Prozent (zeigt die Änderung)."
+        },
+        "muted": {
+          "name": "Stumm",
+          "description": "Als stumm zeigen."
+        }
+      }
     }
   },
   "issues": {

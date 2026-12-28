@@ -336,6 +336,28 @@
           "description": "Top right, top center or top left."
         }
       }
+    },
+    "tv_volume": {
+      "name": "TV volume bar",
+      "description": "Shows the volume bar on the TV (Streamer app 1.32+) with the look set in the Configurator (Functions › TV card › Volume bar). Normally it appears by itself when the volume source changes.",
+      "fields": {
+        "tv": {
+          "name": "TV",
+          "description": "TV name from the Configurator. Empty = the first, \"target\" = the selected camera target."
+        },
+        "value": {
+          "name": "Value",
+          "description": "New volume in percent."
+        },
+        "from": {
+          "name": "From",
+          "description": "Previous volume in percent (shows the change)."
+        },
+        "muted": {
+          "name": "Muted",
+          "description": "Show as muted."
+        }
+      }
     }
   },
   "issues": {

@@ -14,6 +14,7 @@ FIELDS: dict[str, dict[str, str]] = {
     "timer_extend": {"minuten": "minutes"},
     "blaster_send": {"sender": "transmitter", "traeger": "carrier", "art": "type", "wiederholen": "repeat"},
     "light": {"aktion": "action", "wert": "value"},
+    "tv_volume": {"wert": "value", "von": "from", "stumm": "muted"},
     "tv_notice": {"titel": "title", "text": "message", "symbol": "icon", "farbe": "color", "bild": "image", "sekunden": "seconds", "lage": "position"},
     "camera_tv": {"kamera": "camera", "groesse": "size", "ecke": "position", "sekunden": "seconds", "klingel": "doorbell"},
     "camera_size": {"groesse": "size"},

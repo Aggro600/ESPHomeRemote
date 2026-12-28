@@ -37,6 +37,7 @@ public class AccessibilityHelper extends AccessibilityService {
     private final BroadcastReceiver kamera = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
             if (Hinweis.AKTION.equals(i.getAction())) Hinweis.befehl(AccessibilityHelper.this, i);   // Hinweis-Banner (1.23)
+            else if (Lautstaerke.AKTION.equals(i.getAction())) Lautstaerke.befehl(AccessibilityHelper.this, i);   // Lautstaerke-Leiste (1.32)
             else Camera.befehl(AccessibilityHelper.this, i);
         }
     };
@@ -51,6 +52,7 @@ public class AccessibilityHelper extends AccessibilityService {
         IntentFilter f = new IntentFilter(CURSOR);
         IntentFilter fk = new IntentFilter(Camera.AKTION);
         fk.addAction(Hinweis.AKTION);
+        fk.addAction(Lautstaerke.AKTION);
         IntentFilter fm = new IntentFilter(Menue.AKTION);
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(cursor, f, Context.RECEIVER_EXPORTED);
@@ -67,6 +69,7 @@ public class AccessibilityHelper extends AccessibilityService {
         getContentResolver().registerContentObserver(Settings.Global.getUriFor("esphomeremote_modus"), false, modusBeob);
         modusAnwenden();
         if (!State.nurKamera(this)) pruefen();
+        Lautstaerke.serverStart(this);   // Lautstaerke-Leiste per HTTP (1.32)
         tasten = new Tasten(this, h);   // Tasten umbelegen (1.16)
         cecTasten = new CecTasten(this, h, tasten);   // Tasten der Fernseher-Fernbedienung (per HDMI-CEC)
     }
@@ -113,6 +116,7 @@ public class AccessibilityHelper extends AccessibilityService {
         Menue.zu();
         WebMenue.zu();
         Camera.aus();
+        Lautstaerke.serverStopp();
         if (tasten != null) tasten.aus();
         if (cecTasten != null) cecTasten.aus();
         super.onDestroy();
