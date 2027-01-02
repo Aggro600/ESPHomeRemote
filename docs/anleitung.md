@@ -15,11 +15,11 @@ Alles, was über den [Schnellstart](https://github.com/Aggro600/ESPHomeRemote/bl
 
 Remote und Dock zum ersten Mal aufspielen – nur die wichtigen Schritte. Ausführlich: [Schnellstart](https://github.com/Aggro600/ESPHomeRemote/blob/master/README.de.md#schnellstart).
 
-**Du brauchst:** Home Assistant **OS oder Supervised** mit dem Add-on **ESPHome Device Builder** und **HACS** (Container oder Core: [siehe unten](#home-assistant-container-oder-core)) · ein **USB-C-Datenkabel** · einen PC mit **Chrome oder Edge** · ein **2,4-GHz-WLAN**.
+**Du brauchst:** Home Assistant **OS oder Supervised** mit dem Add-on **ESPHome Device Builder** und dem **Marketplace** (ab 2026.11 eingebaut, davor **HACS**) (Container oder Core: [siehe unten](#home-assistant-container-oder-core)) · ein **USB-C-Datenkabel** · einen PC mit **Chrome oder Edge** · ein **2,4-GHz-WLAN**.
 
 **A · Einmal vorbereiten**
 1. **ESPHome:** *Einstellungen → Add-ons → Add-on Store → ESPHome Device Builder* → **Installieren** → **Starten**.
-2. **Integration:** in **HACS** nach **ESPHomeRemote** suchen → **Herunterladen** → Home Assistant **neu starten**.
+2. **Integration:** unter *Einstellungen → **Marketplace*** (bis 2026.10: **HACS**) nach **ESPHomeRemote** suchen → **Herunterladen** → Home Assistant **neu starten**.
 3. **Hinzufügen:** *Einstellungen → Geräte & Dienste → + Integration hinzufügen → ESPHomeRemote* → zweimal **Absenden**.
    Den Haken **„Fehlende Zeilen in die ESPHome-Secrets eintragen“** anlassen – die Schlüssel werden erzeugt.
 4. **WLAN:** im ESPHome-Add-on oben rechts **Secrets** → `wifi_ssid` und `wifi_password` eintragen → **Speichern**.
@@ -109,7 +109,7 @@ es läuft in **SmartTube** auf dem Streamer, im Vollbild; der Streamer wacht auf
 
 ## Updates
 
-- **Konfigurator:** Home Assistant meldet neue Versionen wie bei jeder HACS-Integration (*Einstellungen → Updates*),
+- **Konfigurator:** Home Assistant meldet neue Versionen wie bei jeder Integration aus dem Marketplace (*Einstellungen → Updates*),
   mit der Liste, was neu ist. Installieren, Home Assistant neu starten – fertig.
 - **Fernbedienungen und Docks:** danach im Konfigurator unter *Firmware* steht „Neue Version …“ –
   **Alle aktualisieren** baut und spielt sie auf (schlafende Remotes kurz anfassen).

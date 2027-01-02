@@ -15,11 +15,11 @@ Everything beyond the [quick start](https://github.com/Aggro600/ESPHomeRemote/bl
 
 Flashing the remote and dock for the first time – just the important steps. In detail: [quick start](https://github.com/Aggro600/ESPHomeRemote/blob/master/README.md#quick-start).
 
-**You need:** Home Assistant **OS or Supervised** with the **ESPHome Device Builder** add-on and **HACS** (Container or Core: [see below](#home-assistant-container-or-core)) · a **USB-C data cable** · a PC with **Chrome or Edge** · a **2.4 GHz Wi-Fi**.
+**You need:** Home Assistant **OS or Supervised** with the **ESPHome Device Builder** add-on and the **Marketplace** (built in since 2026.11, before that **HACS**) (Container or Core: [see below](#home-assistant-container-or-core)) · a **USB-C data cable** · a PC with **Chrome or Edge** · a **2.4 GHz Wi-Fi**.
 
 **A · Prepare once**
 1. **ESPHome:** *Settings → Add-ons → Add-on Store → ESPHome Device Builder* → **Install** → **Start**.
-2. **Integration:** search **ESPHomeRemote** in **HACS** → **Download** → **restart** Home Assistant.
+2. **Integration:** search **ESPHomeRemote** in *Settings → **Marketplace*** (up to 2026.10: **HACS**) → **Download** → **restart** Home Assistant.
 3. **Add it:** *Settings → Devices & services → + Add integration → ESPHomeRemote* → **Submit** twice.
    Keep the box **"Add missing lines to the ESPHome secrets"** ticked – the keys are generated for you.
 4. **Wi-Fi:** in the ESPHome add-on, **Secrets** (top right) → add `wifi_ssid` and `wifi_password` → **Save**.
@@ -113,7 +113,7 @@ via HDMI-CEC.
 
 ## Updates
 
-- **Configurator:** Home Assistant announces new versions like any HACS integration (*Settings → Updates*),
+- **Configurator:** Home Assistant announces new versions like any integration from the Marketplace (*Settings → Updates*),
   with the list of what's new. Install, restart Home Assistant – done.
 - **Remotes and docks:** afterwards the configurator shows "Neue Version …" (new version) under *Firmware* –
   **Alle aktualisieren** (update all) builds and flashes them (touch sleeping remotes briefly).

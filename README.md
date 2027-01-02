@@ -13,7 +13,7 @@
 
 <p align="center">
   <a href="https://github.com/Aggro600/ESPHomeRemote/releases"><img src="https://img.shields.io/github/v/release/Aggro600/ESPHomeRemote?style=flat-square&color=03a9f4&label=release" alt="Latest release"></a>
-  <a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=Aggro600&repository=ESPHomeRemote&category=integration"><img src="https://img.shields.io/badge/HACS-default-41BDF5?style=flat-square" alt="HACS"></a>
+  <a href="https://my.home-assistant.io/redirect/marketplace_repository/?owner=Aggro600&repository=ESPHomeRemote&category=integration"><img src="https://img.shields.io/badge/Marketplace-listed-41BDF5?style=flat-square" alt="Marketplace"></a>
   <a href="https://github.com/Aggro600/ESPHomeRemote/blob/master/LICENSE"><img src="https://img.shields.io/badge/license-MIT-22c55e?style=flat-square" alt="MIT"></a>
 </p>
 
@@ -186,7 +186,7 @@ the browser**. Settings sync both ways.
 | | |
 |---|---|
 | 🎛️ **The remote** | **OpenRemote Rev6** or **OMOTE Rev5** (both ESP32-S3), with a **BuyDisplay** or **Adafruit** display – hardware: [OMOTE-Hardware](https://github.com/OMOTE-Community/OMOTE-Hardware), [OpenRemote-Hardware](https://github.com/LORDSn1per/OpenRemote-Hardware). PCBs are sometimes offered in the [Discord](https://discord.com/invite/5PnYFAsKsG) buy/sell channel. What each variant can do: [Supported hardware](#supported-hardware). |
-| 🏠 **Home Assistant** | **OS or Supervised**, 2026.9 or newer, with the **ESPHome Device Builder** add-on (ESPHome **2026.11** or newer) and **[HACS](https://hacs.xyz)**. Container or Core works too, but then you build and flash the firmware yourself with ESPHome – the integration tells you so when you add it. |
+| 🏠 **Home Assistant** | **OS or Supervised**, 2026.9 or newer, with the **ESPHome Device Builder** add-on (ESPHome **2026.11** or newer) and the **Marketplace** (built in since 2026.11; on 2026.9 and 2026.10: **[HACS](https://hacs.xyz)**). Container or Core works too, but then you build and flash the firmware yourself with ESPHome – the integration tells you so when you add it. |
 | 🔌 **For the first flash** | A **USB-C data cable** (not a charge-only cable) and a PC with **Chrome or Edge**. |
 | 📶 **Wi-Fi** | A **2.4 GHz** network (the ESP32 can't use 5 GHz). |
 | 🧲 **Docking station** | *Optional.* See [Guide › Docking station](https://github.com/Aggro600/ESPHomeRemote/blob/master/docs/guide.md#docking-station-optional). |
@@ -211,23 +211,23 @@ About **30 minutes**, most of it waiting for the first build. You never edit cod
 
 ```mermaid
 flowchart LR
-  A["1 · ESPHome<br/>add-on"] --> B["2 · Download<br/>in HACS"] --> C["3 · Add the<br/>integration"] --> D["4 · Wi-Fi<br/>in ESPHome"] --> E["5 · Flash via<br/>USB"] --> F["6 · Adopt in<br/>Home Assistant"]
+  A["1 · ESPHome<br/>add-on"] --> B["2 · Download from<br/>the Marketplace"] --> C["3 · Add the<br/>integration"] --> D["4 · Wi-Fi<br/>in ESPHome"] --> E["5 · Flash via<br/>USB"] --> F["6 · Adopt in<br/>Home Assistant"]
 ```
 
 ### 1 · Install ESPHome
 In Home Assistant: *Settings → Add-ons → Add-on Store* → **ESPHome Device Builder** → **Install** → **Start**.
 Already installed? Skip ahead.
 
-### 2 · Download ESPHomeRemote from HACS
-ESPHomeRemote is in the **official HACS list** – no custom repository needed.
+### 2 · Download ESPHomeRemote from the Marketplace
+ESPHomeRemote is listed in the Home Assistant **Marketplace** (up to 2026.10: HACS) – no custom repository needed.
 
-[![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Aggro600&repository=ESPHomeRemote&category=integration)
+[![Open in the Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Aggro600&repository=ESPHomeRemote&category=integration)
 
-1. Click the button above – or open **HACS**, search for **ESPHomeRemote**.
+1. Click the button above – or open *Settings → **Marketplace*** (up to 2026.10: **HACS**), search for **ESPHomeRemote**.
 2. **Download** → confirm.
 3. **Restart** Home Assistant (*Settings → System → ⏻ top right → Restart*).
 
-> *Not found?* In HACS **⋮ → Reload**, or update HACS first.
+> *Not found?* Reload the page and search again. Up to 2026.10: in HACS **⋮ → Reload**, or update HACS first.
 
 ### 3 · Add the integration
 
